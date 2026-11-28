@@ -1,6 +1,6 @@
 // The dashboard's index.html, generated at build time. The candidate board, the watchlist, the method
 // and the model audit are static HTML: the judge can read the top of the radar without running a line
-// of JavaScript. The full 242-row board and the detail views are rendered from data.js by app.js. No
+// of JavaScript. The full 238-row board and the detail views are rendered from data.js by app.js. No
 // network address appears in any attribute, style body, CSS file or JavaScript import.
 
 import type { AblationArm, BoardRow, CalibrationPoint, ExclusionAudit, ModelMetrics, RadarData } from './model.ts';
@@ -143,13 +143,27 @@ function ablationTable(ablation: AblationArm[], winner: number): string {
   return `<table class="ablation"><thead><tr><th>Arm</th><th>Features · fit · cleaning</th><th>LOO ρ</th><th>LOO MedAE</th></tr></thead><tbody>${rows}</tbody></table>`;
 }
 
-function auditPanel(audit: ExclusionAudit): string {
+/**
+ * The training set and the candidate board use two different cuts. CEX is removed on both sides; Bridge
+ * only from the candidate board. This states the asymmetry with the counts the current snapshot produced.
+ */
+function asymmetryNote(radar: RadarData): string {
+  const trained = new Set(radar.calibration.filter((p) => p.in_training).map((p) => p.slug));
+  const bridges = radar.live.filter((r) => r.category === 'Bridge').map((r) => r.slug).sort();
+  const kept = bridges.filter((slug) => trained.has(slug));
+  const named = kept.map((slug) => esc(slug)).join(', ');
+  const stay = kept.length === bridges.length ? `all ${kept.length}` : `${kept.length} of ${bridges.length}`;
+  return `<p class="asymmetry">Training and the candidate board are cut on two different rules. CEX is removed on both sides: exchange TVL is a custodial balance that does not follow the DeFi market-cap–TVL scaling law, so it would poison the fit (training cleaning already removed ${radar.hygiene.cex_removed_training} CEX-category tokens). Bridge is removed only on the candidate side: the radar ranks pre-token protocols and the official watchlist holds 0 Bridge entries, while already-issued Bridge protocols stay in the training pool to calibrate the mapping across categories. The positive-market-cap pool holds ${bridges.length} Bridge protocols — ${named} — and ${stay} remain in the cleaned ${radar.metrics.n_training}.</p>`;
+}
+
+function auditPanel(audit: ExclusionAudit, radar: RadarData): string {
   const rules = audit.rules.map((r) => `<li><div><b>${r.count}</b> ${esc(r.label)}</div><p>${esc(r.action)}</p><small>${r.examples.map((e) => esc(e)).join(' · ') || 'none this snapshot'}</small></li>`).join('');
   return `<div class="audit-card">
 <h3>Exclusion audit</h3>
 <p>${esc(audit.summary)}</p>
 <ul class="audit-rules">${rules}</ul>
 <p class="note">${audit.no_mcap} no-mcap = ${audit.excluded_total} excluded + ${audit.candidates} candidates. The 40 watchlist slugs are loaded first and are all on the board, so the whitelist override was needed ${audit.watchlist_overrides} time${audit.watchlist_overrides === 1 ? '' : 's'}.</p>
+${asymmetryNote(radar)}
 </div>`;
 }
 
@@ -302,7 +316,7 @@ ${watchChips}
         <p class="note">The lowest MedAE wins; Spearman is the tiebreak. Arm ④ is the v2 reference on the same evaluation records.</p>
       </div>
     </div>
-    ${auditPanel(audit)}
+    ${auditPanel(audit, radar)}
   </section>
 </main>
 <div class="detail" id="detail" hidden></div>
