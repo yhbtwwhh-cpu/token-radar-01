@@ -88,7 +88,8 @@ function funnel(audit: ExclusionAudit): string {
   <span class="fstep"><b>${audit.no_mcap}</b> no-mcap</span><span class="farrow">→</span>
   <span class="fstep minus">−${rules[0]} token recorded</span><span class="farrow">→</span>
   <span class="fstep minus">−${rules[1]} CEX</span><span class="farrow">→</span>
-  <span class="fstep minus">−${rules[2]} official bridges / wrapped / staked</span><span class="farrow">→</span>
+  <span class="fstep minus">−${rules[2]} Bridge category</span><span class="farrow">→</span>
+  <span class="fstep minus">−${rules[3]} official bridges / wrapped / staked</span><span class="farrow">→</span>
   <span class="fstep win"><b>${audit.candidates}</b> genuine pre-token candidates</span>
   <span class="fstep watch">Watchlist ${audit.watchlist_covered}/${audit.watchlist_size}</span>
 </div>`;

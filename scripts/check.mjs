@@ -26,7 +26,7 @@ if (audit) {
   check(audit.snapshot_protocols === SNAP.protocols.length, 'audit snapshot count matches', String(audit.snapshot_protocols));
   check(audit.no_mcap + audit.listed_traded === audit.snapshot_protocols, 'audit split adds to the snapshot');
   check(audit.no_mcap === SNAP.protocols.filter((p) => p.mcap_usd === null).length, 'audit no-mcap count matches');
-  check(Array.isArray(audit.rules) && audit.rules.length === 4, 'audit has four rules', String(audit.rules && audit.rules.length));
+  check(Array.isArray(audit.rules) && audit.rules.length === 5, 'audit has five rules', String(audit.rules && audit.rules.length));
   if (Array.isArray(audit.rules)) {
     const sum = audit.rules.reduce((n, r) => n + r.count, 0);
     check(sum === audit.excluded_total, 'audit rule counts sum to excluded_total', `${sum} vs ${audit.excluded_total}`);
@@ -69,6 +69,7 @@ for (const r of rows) {
     if (!watch.has(r.slug)) {
       check(!hasTokenRecord(p), `board row is not token-recorded ${r.slug}`);
       check(p.category !== 'CEX', `board row is not CEX ${r.slug}`);
+      check(p.category !== 'Bridge', `board row is not Bridge category ${r.slug}`);
       check(!isOfficialBridgeOrWrapped(p), `board row is not an official bridge/wrapped asset ${r.slug}`);
       const family = familyKey(p.slug);
       const familyHasToken = SNAP.protocols.some((q) => familyKey(q.slug) === family && (q.mcap_usd !== null || hasTokenRecord(q)));
@@ -113,6 +114,11 @@ let bytes = 0;
   }
 })('');
 check(files.includes('index.html'), 'dashboard has index.html');
+check(
+  existsSync(join(ROOT, 'dashboard', 'index.html')) &&
+    readFileSync(join(ROOT, 'dashboard', 'index.html')).equals(readFileSync(join(dashDir, 'index.html'))),
+  'repo dashboard/index.html equals the generated page',
+);
 check(files.some((f) => f.endsWith('.css')), 'dashboard has a .css file');
 check(files.some((f) => f.endsWith('.js')), 'dashboard has a .js file');
 check(files.length <= 400, 'dashboard file count <=400', String(files.length));

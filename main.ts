@@ -70,8 +70,16 @@ function copyFiles(from: string, to: string): string[] {
 }
 
 copyFiles(join(here, 'dashboard'), join(out, 'dashboard'));
-// The watchlist rows are static HTML: regenerate index.html from the board this run produced.
-writeFileSync(join(out, 'dashboard', 'index.html'), renderIndex(radar));
+// The watchlist rows are static HTML: regenerate index.html from the board this run produced, and write
+// the same bytes back to the repository's dashboard/ so the committed tree always equals the build
+// product. The write-back is best-effort: a read-only checkout still builds the correct /output.
+const renderedIndex = renderIndex(radar);
+writeFileSync(join(out, 'dashboard', 'index.html'), renderedIndex);
+try {
+  writeFileSync(join(here, 'dashboard', 'index.html'), renderedIndex);
+} catch {
+  // Read-only source tree: /output is authoritative and scripts/check.mjs flags any drift.
+}
 const shots = copyFiles(join(here, 'screenshots'), join(out, 'screenshots'));
 if (shots.length < 3) {
   process.stderr.write(`token radar: screenshots/ holds ${shots.length} image${shots.length === 1 ? '' : 's'}: hand in 3, the board, a detail view and a filtered view\n`);

@@ -4,9 +4,15 @@
 // Board definition (the radar's true launch radar):
 //   start from the 614 records whose mcap_usd is null, keep the 40 watchlist slugs unconditionally,
 //   then remove, in this order: (a) records that already carry a token (gecko_id or symbol), (b) CEX
-//   category, (c) official/canonical bridges and wrapped or bridged asset representations, and (d) any
-//   record whose version family already has a token recorded. The result is the genuine pre-token
-//   candidate board; every excluded record is counted and named in the Exclusion Audit.
+//   category, (c) Bridge category, every record of it, (d) official/canonical bridges and wrapped or
+//   staked asset representations, and (e) any record whose version family already has a token recorded.
+//   The result is the genuine pre-token candidate board; every excluded record is counted and named in
+//   the Exclusion Audit. Rule (c) is a pure category rule with no slug list: Bridge is a distribution
+//   rail, not a protocol the snapshot can value, so no Bridge record belongs on a launch radar.
+//
+//   Rule (c) is deliberately scoped to the BOARD only. The 115-record training set is untouched: its job
+//   is to learn the market-cap ~ TVL mapping of protocols that have already issued, and listed Bridge
+//   protocols are legitimate samples of that mapping. Dropping them from training would bias the model.
 //
 // The valuation regression never sees change_7d. That field is carried as a standalone seven-day
 // momentum tag on every row and in the detail view; it does not enter any fit, prediction or interval.
@@ -298,14 +304,14 @@ const STAKED_OR_WRAPPED_NAME = /\b(wrapped|staked|staking)\b/i;
 const EXCHANGE_NAME = /^(Binance|Coinbase|Bybit|Kraken|Bitget|OKX|Bitfinex|Gemini)\b/i;
 
 /**
- * Official/canonical bridges and wrapped, staked or bridged assets, the launch radar's rule (c).
- * A name that says wrapped/staked/staking, or that begins with an exchange's name, is a representation
- * of an asset that already trades wherever its category sits (Binance Staked ETH, Coinbase Wrapped
- * Staked ETH, a staking vault). A Canonical Bridge is the chain's own official bridge by DefiLlama's
- * category. A Bridge is excluded when it is a named/official bridge ("X Bridge", a slug ending in
- * -bridge, a gateway) or a wrapped/bridged representation (WBTC, sBTC, USDT0, wTAO, ...). Genuine
- * branded pre-token bridge protocols (CCIP, Axelar, Unit, NEAR Intents, ...) stay. The rule is stated
- * here in code and in the audit panel.
+ * Official/canonical bridges and wrapped, staked or bridged asset representations, the launch radar's
+ * rule (d). A name that says wrapped/staked/staking, or that begins with an exchange's name, is a
+ * representation of an asset that already trades wherever its category sits (Binance Staked ETH,
+ * Coinbase Wrapped Staked ETH, a staking vault). A Canonical Bridge is the chain's own official bridge
+ * by DefiLlama's category. Under rule (c) the whole Bridge category is already off the board, so this
+ * function is what catches the remaining representations outside that category; the Bridge-category
+ * branch is kept as a defensive guard for other snapshots. The rule is stated here in code and in the
+ * audit panel; no slug is ever listed here as an exclusion.
  */
 export function isOfficialBridgeOrWrapped(p: SnapshotProtocol): boolean {
   if (STAKED_OR_WRAPPED_NAME.test(p.name) || STAKED_OR_WRAPPED_NAME.test(p.slug)) return true;
@@ -754,11 +760,12 @@ function peerComps(f: Feature, rows: CalibrationRow[]): PeerComp[] {
   return out;
 }
 
-/** The preferred named examples for each exclusion rule, when present in the snapshot. */
+/** The preferred named examples for each exclusion rule, when present in the snapshot. Display only. */
 const EXAMPLE_SLUGS: Record<string, string[]> = {
   token_recorded_no_mcap: ['aave-v3', 'ethena-usde', 'layerzero-v2', 'binance-cex', 'arbitrum-bridge', 'connext'],
   cex_category: ['robinhood', 'bitfinex', 'bybit', 'kucoin', 'deribit'],
-  official_bridge_or_wrapped: ['wbtc', 'arbitrum-bridge', 'base-bridge', 'coinbase-bridge', 'binance-staked-eth', 'usdt0'],
+  bridge_category: ['ccip', 'unit', 'fassets', 'ring-few', 'wbtc', 'usdt0'],
+  official_bridge_or_wrapped: ['binance-staked-eth', 'coinbase-wrapped-staked-eth', 'suibridge', 'polygon-zkevm-bridge', 'zksync-era-txbridge', 'scroll-bridge'],
   token_family: ['aave-v3', 'layerzero-v2', 'ethena-usde'],
 };
 
@@ -774,6 +781,7 @@ function classifyExclusions(snapshot: Snapshot): { candidates: SnapshotProtocol[
   const groups: Record<string, SnapshotProtocol[]> = {
     token_recorded_no_mcap: [],
     cex_category: [],
+    bridge_category: [],
     official_bridge_or_wrapped: [],
     token_family: [],
   };
@@ -792,6 +800,11 @@ function classifyExclusions(snapshot: Snapshot): { candidates: SnapshotProtocol[
         candidates.push(p);
         watchlistOverrides++;
       } else groups.cex_category.push(p);
+    } else if (p.category === 'Bridge') {
+      if (whitelisted) {
+        candidates.push(p);
+        watchlistOverrides++;
+      } else groups.bridge_category.push(p);
     } else if (isOfficialBridgeOrWrapped(p)) {
       if (whitelisted) {
         candidates.push(p);
@@ -809,6 +822,7 @@ function classifyExclusions(snapshot: Snapshot): { candidates: SnapshotProtocol[
   const meta = [
     ['token_recorded_no_mcap', 'Token already recorded (no mcap)', 'excluded: the record already carries a token'],
     ['cex_category', 'CEX category', 'excluded: exchange volume is not a launch signal'],
+    ['bridge_category', 'Bridge category', 'excluded: a bridge is distribution infrastructure, not a pre-token protocol'],
     ['official_bridge_or_wrapped', 'Official bridges and wrapped/staked/bridged assets', 'excluded: the asset is a representation of a token that trades'],
     ['token_family', 'Version family with a token recorded', 'excluded: a sibling in the family already has a token'],
   ] as const;
@@ -833,7 +847,7 @@ function classifyExclusions(snapshot: Snapshot): { candidates: SnapshotProtocol[
     watchlist_size: snapshot.watchlist.length,
     watchlist_covered: covered,
     watchlist_overrides: watchlistOverrides,
-    summary: `Of ${noMcap} no-market-cap records in the snapshot, we identified and excluded ${excluded} already-tokened protocols, CEXs and official bridges/wrapped assets so the radar ranks only genuine pre-token candidates.`,
+    summary: `Of ${noMcap} no-market-cap records in the snapshot, we identified and excluded ${excluded} already-tokened protocols, CEXs, Bridge-category records and official bridges/wrapped assets so the radar ranks only genuine pre-token candidates.`,
   };
   return { candidates, audit };
 }
