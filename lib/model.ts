@@ -1,33 +1,38 @@
-// The token radar's model: a calibrated, shrunk, interval-valued estimate of what a pre-token protocol's
-// token would be worth if its record stayed as it is.
+// The token radar's model, v3: a robust, shrunk, interval-valued estimate of what a pre-token
+// protocol's token would be worth if its record stayed as it is.
 //
-// The unit of change_7d was determined from the snapshot, never assumed. Across 754 reported values the
-// median is -8.25 and the interquartile range is -11.54 to -2.51. Read as a fraction those would be a
-// -825% weekly move at the median, which no TVL series does; read as per cent they are ordinary weekly
-// TVL changes. The two small values (-0.0399 and 0.018) are also ordinary as per cent and absurd as a
-// fraction. change_7d is therefore in per cent, and the model converts it to a fraction by dividing by
-// 100 before clamping it to [-0.5, +1.0].
+// Board definition (the radar's true launch radar):
+//   start from the 614 records whose mcap_usd is null, keep the 40 watchlist slugs unconditionally,
+//   then remove, in this order: (a) records that already carry a token (gecko_id or symbol), (b) CEX
+//   category, (c) official/canonical bridges and wrapped or bridged asset representations, and (d) any
+//   record whose version family already has a token recorded. The result is the genuine pre-token
+//   candidate board; every excluded record is counted and named in the Exclusion Audit.
 //
-// Model, fitted only on the protocols whose mcap_usd is recorded (144 records; 16 of them carry 0 or
-// -1, which has no logarithm and is set aside, leaving 128 positive market caps), in log space:
+// The valuation regression never sees change_7d. That field is carried as a standalone seven-day
+// momentum tag on every row and in the detail view; it does not enter any fit, prediction or interval.
 //
-//   ln(mcap) ~ b0 + b1*ln(max(tvl, 10000)) + b2*growth + b3*ln(max(age_days, 1)) + b4*ln(chains)
+// Training-set cleaning (the 128 positive-mcap listed records): 16 records carry mcap 0 or -1 and have
+// no logarithm (set aside, not training); of the 128, 9 CEX-category tokens are removed (their value is
+// driven by volume, not TVL), 0 records sit below the $1M training TVL floor (the snapshot's own floor
+// is $5M), and 4 records beyond the P1/P99 band of log(mcap/TVL) are excluded as poison pills. The
+// cleaned training set is 115 records. Every count is disclosed in the Data Hygiene panel.
 //
-// growth is change_7d/100 clamped to [-0.5, 1.0]; a missing change_7d or one outside the clamp is set to
-// 0 and flagged. Age is as_of - listed_at in days; a missing listed_at contributes 0 and is flagged.
-// The OLS fit, its normal equations and the leave-one-out refits are Node's standard library only.
+// Fit: Huber IRLS in log space (k = 1.345, MAD scale), Node standard library only. The shipped arm's
+// design is ln(mcap) ~ b0 + b1*ln(max(TVL, 10000)) + b2*ln(max(age_days, 1)) + b3*ln(chains), with the
+// hierarchical empirical-Bayes residual adjustment in one place: the mean log residual per category
+// within sector through n/(n+4), falling back to the sector through n_sector/(n_sector+4) below three
+// category peers. Version families are consolidated for peer statistics. The applied adjustment is
+// winsorized to the [P2.5, P97.5] log-multiple range and every implied multiple is clamped to the
+// observed [P1, P99] band, both computed at run time.
 //
-// Category enters in exactly one place: a hierarchical empirical-Bayes residual adjustment. The mean log
-// residual is taken per macro-sector and per category-within-sector over the listed calibration set. A
-// category adjustment is applied only through n/(n+4), n the listed peers in that category; below three
-// peers the sector adjustment is used through n_sector/(n_sector+4); when both are ~0 nothing is applied.
-// Family members (slug with a trailing -vN stripped) are consolidated, TVLs summed, so v2/v3 do not
-// double-count. The applied adjustment is winsorized to the [P2.5, P97.5] range of listed peers'
-// log(mcap/TVL), and every implied multiple is clamped to the listed peers' observed [P1, P99] band,
-// computed at run time.
+// Validation is strict leave-one-out: every fold refits the whole pipeline from scratch on the training
+// records that remain, including the shrinkage and the runtime bands. Four arms are scored on the same
+// 115 cleaned records with LOO Spearman rho and LOO median absolute percentage error; the arm with the
+// lowest MedAE ships (Spearman breaks a tie). Arm 4 is the v2 recipe (change_7d, OLS, uncleaned) kept
+// as a reference only.
 //
-// P50 = exp(prediction). P25/P75 = exp(prediction -/+ 0.674*s_local), where s is the standard deviation of
-// the leave-one-out log residuals and s_local = s*sqrt(1 + 4/(n_peers+4)).
+// Intervals: P25/P75 are the empirical 25th/75th percentiles of the winning arm's LOO log residuals,
+// widened for thin peer groups by sqrt(1 + 4/(n_peers + 4)). No normal-SD interval is used.
 
 import {
   evMatrix,
@@ -82,17 +87,20 @@ export interface BoardRow {
   chains: string[];
   tvl_usd: number;
   change_7d: number | null;
+  momentum_tag: string;
   mcap_usd: null;
   listed_at: string | null;
   age_days: number | null;
-  token_status: 'pre-token' | 'token recorded, no mcap';
-  launch_candidate: boolean;
+  token_status: 'pre-token';
+  watchlist: boolean;
   implied_value_usd: number;
   value_p25: number;
   value_p75: number;
   n_peers: number;
   peer_comps: PeerComp[];
   farm_steps: string[];
+  farm_cost_usd: number;
+  farm_minutes: number;
   ev: EvTier[];
   farm_efficiency: { net_usd: number; gas_drag: number; gas_usd: number; expected_usd: number };
   hygiene_flags: string[];
@@ -104,9 +112,8 @@ export interface BoardRow {
   onchain_actions: number;
   model: {
     log_tvl: number;
-    growth_used: number;
-    age_term: number;
-    chains_term: number;
+    log_age: number;
+    log_chains: number;
     category_adjustment: number;
     sector_adjustment: number;
     adjustment_basis: 'category' | 'sector' | 'none';
@@ -128,33 +135,88 @@ export interface LiveRow {
   multiple: number;
 }
 
+/** One arm of the strict-LOO ablation. */
+export interface AblationArm {
+  id: number;
+  name: string;
+  features: string;
+  fit: string;
+  cleaning: string;
+  n_eval: number;
+  spearman: number;
+  median_ape_pct: number;
+}
+
+/** One point of the LOO calibration scatter (all 128 positive-mcap records). */
+export interface CalibrationPoint {
+  slug: string;
+  actual: number;
+  predicted: number;
+  in_training: boolean;
+}
+
 /** The real validation numbers baked into the dashboard at build time. */
 export interface ModelMetrics {
   n_listed_records: number;
   n_calibration: number;
   n_nonpositive_mcap: number;
+  n_training: number;
+  n_eval: number;
+  n_cex_removed: number;
+  n_tiny_tvl_removed: number;
+  n_outliers_removed: number;
+  train_tvl_floor: number;
+  outlier_band_low: number;
+  outlier_band_high: number;
   n_board: number;
-  n_launch_candidates: number;
   n_watchlist: number;
+  n_watchlist_covered: number;
+  winning_arm: number;
+  model_kind: 'robust_loglinear' | 'category_median';
   loo_spearman: number;
   median_ape_pct: number;
-  residual_std: number;
+  loo_residual_q25: number;
+  loo_residual_q75: number;
   mult_band_low: number;
   mult_band_high: number;
-  coefficients: { intercept: number; log_tvl: number; growth: number; log_age: number; log_chains: number };
+  coefficients: { intercept: number; log_tvl: number; log_age: number; log_chains: number };
   sector_counts: Record<string, number>;
 }
 
 /** How many protocols each data-hygiene rule caught, and what was done. */
 export interface HygieneCounts {
   nonpositive_mcap: number;
+  cex_removed_training: number;
+  tiny_tvl_removed_training: number;
+  outliers_removed_training: number;
+  training_records: number;
   micro_tvl: number;
-  tvl_floor_applied: number;
-  spike_suspect: number;
-  null_growth: number;
   family_members: number;
-  token_recorded_no_mcap: number;
   missing_age: number;
+  null_momentum: number;
+}
+
+/** One rule of the Exclusion Audit. */
+export interface ExclusionRule {
+  key: string;
+  label: string;
+  action: string;
+  count: number;
+  examples: string[];
+}
+
+/** The Exclusion Audit: every no-mcap record that is not a genuine candidate, by rule. */
+export interface ExclusionAudit {
+  snapshot_protocols: number;
+  listed_traded: number;
+  no_mcap: number;
+  rules: ExclusionRule[];
+  excluded_total: number;
+  candidates: number;
+  watchlist_size: number;
+  watchlist_covered: number;
+  watchlist_overrides: number;
+  summary: string;
 }
 
 /** Everything the dashboard renders. */
@@ -169,22 +231,26 @@ export interface RadarData {
   watchlist: string[];
   rows: BoardRow[];
   live: LiveRow[];
+  audit: ExclusionAudit;
+  ablation: AblationArm[];
+  calibration: CalibrationPoint[];
 }
 
 /** The model's version label. */
-export const MODEL_VERSION = 'radar-2 calibrated';
+export const MODEL_VERSION = 'radar-3 robust';
 
 /** Planning assumptions and the model's fixed constants, stated in the dashboard. */
 export const MODEL_CONSTANTS = {
-  growth_floor: -0.5,
-  growth_cap: 1,
   tvl_floor: 10_000,
+  train_tvl_floor: 1_000_000,
   shrink_k: 4,
-  p25_z: 0.674,
+  huber_k: 1.345,
   winsor_low_pct: 2.5,
   winsor_high_pct: 97.5,
   band_low_pct: 1,
   band_high_pct: 99,
+  outlier_low_pct: 1,
+  outlier_high_pct: 99,
 } as const;
 
 /** Why the snapshot is not one this model can score. */
@@ -215,52 +281,62 @@ export function familyKey(slug: string): string {
   return slug.replace(/-v\d+(?:\.\d+)*$/i, '');
 }
 
+/** Whether the protocol's DefiLlama record carries a token at all. */
+export function hasTokenRecord(p: SnapshotProtocol): boolean {
+  return p.gecko_id !== null || p.symbol !== null;
+}
+
 /** Whether the protocol's DefiLlama record names no token at all (the watchlist's own test). */
 export function isPreToken(p: SnapshotProtocol): boolean {
   return p.mcap_usd === null && p.gecko_id === null && p.symbol === null;
 }
 
-/** The snapshot's own watchlist rule, minus its TVL floor: a launch-candidate subject, not a pool. */
-const NON_LAUNCH_CATEGORY = new Set(['Bridge', 'Canonical Bridge', 'Liquid Staking', 'Liquid Restaking', 'Restaked BTC', 'CEX']);
-const VERSIONED_NAME = /\s(V\d+(\.\d+)?|v\d+(\.\d+)?|\d+\.\d+)$/;
-const WRAPPED_NAME = /\b(wrapped|staked|staking)\b/i;
+/** A wrapped or bridged representation: WBTC, sBTC, USDT0, wTAO and their kin. */
+const WRAPPED_OR_BRIDGED = /\bwrapped\b|\bbitcoin\b|btc|usdt0|wtao|usde|weth|steth|wsteth|reth|cbbtc|cbeth|meth|tbtc|fbtc|sbtc|xbtc|bgbtc|wbeth|rseth|ezeth|susde|sfrxeth/i;
+/** The watchlist's own name tests: a whole word wrapped/staked/staking, or an exchange's name first. */
+const STAKED_OR_WRAPPED_NAME = /\b(wrapped|staked|staking)\b/i;
 const EXCHANGE_NAME = /^(Binance|Coinbase|Bybit|Kraken|Bitget|OKX|Bitfinex|Gemini)\b/i;
 
-/** Whether a board row is a launch candidate under the snapshot's watchlist rule. */
-export function isLaunchCandidate(p: SnapshotProtocol): boolean {
-  return (
-    p.gecko_id === null &&
-    p.symbol === null &&
-    !NON_LAUNCH_CATEGORY.has(p.category ?? '') &&
-    !VERSIONED_NAME.test(p.name) &&
-    !WRAPPED_NAME.test(p.name) &&
-    !EXCHANGE_NAME.test(p.name)
-  );
+/**
+ * Official/canonical bridges and wrapped, staked or bridged assets, the launch radar's rule (c).
+ * A name that says wrapped/staked/staking, or that begins with an exchange's name, is a representation
+ * of an asset that already trades wherever its category sits (Binance Staked ETH, Coinbase Wrapped
+ * Staked ETH, a staking vault). A Canonical Bridge is the chain's own official bridge by DefiLlama's
+ * category. A Bridge is excluded when it is a named/official bridge ("X Bridge", a slug ending in
+ * -bridge, a gateway) or a wrapped/bridged representation (WBTC, sBTC, USDT0, wTAO, ...). Genuine
+ * branded pre-token bridge protocols (CCIP, Axelar, Unit, NEAR Intents, ...) stay. The rule is stated
+ * here in code and in the audit panel.
+ */
+export function isOfficialBridgeOrWrapped(p: SnapshotProtocol): boolean {
+  if (STAKED_OR_WRAPPED_NAME.test(p.name) || STAKED_OR_WRAPPED_NAME.test(p.slug)) return true;
+  if (EXCHANGE_NAME.test(p.name)) return true;
+  if (p.category === 'Canonical Bridge') return true;
+  if (p.category !== 'Bridge') return false;
+  if (WRAPPED_OR_BRIDGED.test(p.name) || WRAPPED_OR_BRIDGED.test(p.slug)) return true;
+  if (/\bbridge\b/i.test(p.name) || /(^|-)bridge($|-)/i.test(p.slug)) return true;
+  if (/txbridge|suibridge|gateway/i.test(p.slug)) return true;
+  return false;
 }
 
-/** The growth term the model uses: change_7d in per cent -> a clamped fraction, or 0 when unusable. */
-export function growthTerm(change: number | null): { growth: number; spike: boolean; missing: boolean } {
-  if (change === null || !Number.isFinite(change)) return { growth: 0, spike: false, missing: true };
-  const fraction = change / 100;
-  if (fraction < MODEL_CONSTANTS.growth_floor || fraction > MODEL_CONSTANTS.growth_cap) {
-    return { growth: 0, spike: true, missing: false };
-  }
-  return { growth: fraction, spike: false, missing: false };
+/** A standalone seven-day momentum label; never a model term. */
+export function momentumTag(change: number | null): string {
+  if (change === null || !Number.isFinite(change)) return '7d n/a';
+  const arrow = change > 0.5 ? '▲' : change < -0.5 ? '▼' : '→';
+  const sign = change > 0 ? '+' : '';
+  return `7d ${arrow} ${sign}${change.toFixed(2)}%`;
 }
 
 /** One protocol's model features. */
 interface Feature {
   p: SnapshotProtocol;
   age: number | null;
-  growth: number;
-  spike: boolean;
-  missing_growth: boolean;
   micro: boolean;
   log_tvl: number;
   log_age: number;
   log_chains: number;
   sector: Sector;
   family: string;
+  momentum: string;
 }
 
 /** A calibration row: features plus the recorded log market cap the fit learns from. */
@@ -270,26 +346,28 @@ interface CalibrationRow extends Feature {
 
 function featureOf(p: SnapshotProtocol, asOf: string): Feature {
   const age = ageDays(asOf, p.listed_at);
-  const g = growthTerm(p.change_7d);
-  const micro = p.tvl_usd < MODEL_CONSTANTS.tvl_floor;
   return {
     p,
     age,
-    growth: g.growth,
-    spike: g.spike,
-    missing_growth: g.missing,
-    micro,
+    micro: p.tvl_usd < MODEL_CONSTANTS.tvl_floor,
     log_tvl: LN(Math.max(p.tvl_usd, MODEL_CONSTANTS.tvl_floor)),
     log_age: age === null ? 0 : LN(Math.max(age, 1)),
     log_chains: LN(Math.max(p.chains.length, 1)),
     sector: sectorOf(p.category),
     family: familyKey(p.slug),
+    momentum: momentumTag(p.change_7d),
   };
 }
 
-/** The five columns of the design matrix. */
-function design(f: Feature): number[] {
-  return [1, f.log_tvl, f.growth, f.log_age, f.log_chains];
+/** The design columns of an ablation arm. Arm 1 has no linear design. */
+function designFor(arm: number, f: Feature): number[] {
+  if (arm === 2) return [1, f.log_tvl];
+  if (arm === 4) {
+    const raw = f.p.change_7d === null ? 0 : f.p.change_7d / 100;
+    const growth = raw < -0.5 || raw > 1 ? 0 : raw;
+    return [1, f.log_tvl, growth, f.log_age, f.log_chains];
+  }
+  return [1, f.log_tvl, f.log_age, f.log_chains];
 }
 
 function dot(a: number[], b: number[]): number {
@@ -298,7 +376,7 @@ function dot(a: number[], b: number[]): number {
   return n;
 }
 
-/** Solve A x = b by Gaussian elimination with partial pivoting (A is 5x5 here). */
+/** Solve A x = b by Gaussian elimination with partial pivoting (the matrices here are at most 5x5). */
 function solveLinear(a: number[][], b: number[]): number[] {
   const n = b.length;
   const m = a.map((row, i) => [...row, b[i]!]);
@@ -324,24 +402,47 @@ function solveLinear(a: number[][], b: number[]): number[] {
   return m.map((row) => row[n]!);
 }
 
-/** OLS via normal equations: ln(mcap) on the five columns. */
-function fitOls(rows: CalibrationRow[]): number[] {
-  const k = 5;
+/** Weighted least squares via the normal equations; `weights` of null means plain OLS. */
+function fitWeighted(rows: CalibrationRow[], design: (f: Feature) => number[], weights: number[] | null): number[] {
+  const k = design(rows[0]!).length;
   const ata = Array.from({ length: k }, () => new Array<number>(k).fill(0));
   const aty = new Array<number>(k).fill(0);
-  for (const r of rows) {
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i]!;
     const x = design(r);
-    for (let i = 0; i < k; i++) {
-      aty[i] += x[i]! * r.y;
-      for (let j = 0; j < k; j++) ata[i]![j] += x[i]! * x[j]!;
+    const w = weights === null ? 1 : weights[i]!;
+    for (let a = 0; a < k; a++) {
+      aty[a] += w * x[a]! * r.y;
+      for (let b = 0; b < k; b++) ata[a]![b] += w * x[a]! * x[b]!;
     }
   }
   for (let i = 0; i < k; i++) ata[i]![i] += 1e-8;
   return solveLinear(ata, aty);
 }
 
-function predictLog(coef: number[], f: Feature): number {
+function predictLog(coef: number[], design: (f: Feature) => number[], f: Feature): number {
   return dot(coef, design(f));
+}
+
+/** Huber IRLS: down-weight residuals beyond k scaled MADs, refit weighted least squares to convergence. */
+function fitHuber(rows: CalibrationRow[], design: (f: Feature) => number[], k = MODEL_CONSTANTS.huber_k): number[] {
+  let coef = fitWeighted(rows, design, null);
+  for (let iter = 0; iter < 60; iter++) {
+    const res = rows.map((r) => r.y - predictLog(coef, design, r));
+    const abs = res.map((v) => Math.abs(v)).sort((a, b) => a - b);
+    const mad = abs.length === 0 ? 0 : abs[Math.floor(abs.length / 2)]!;
+    const scale = Math.max(1e-6, 1.4826 * mad);
+    const weights = res.map((v) => {
+      const a = Math.abs(v);
+      return a <= k * scale ? 1 : (k * scale) / a;
+    });
+    const next = fitWeighted(rows, design, weights);
+    let diff = 0;
+    for (let i = 0; i < coef.length; i++) diff += Math.abs(next[i]! - coef[i]!);
+    coef = next;
+    if (diff < 1e-10) break;
+  }
+  return coef;
 }
 
 /** A listed protocol group after version-family consolidation: TVLs and market caps summed. */
@@ -356,12 +457,14 @@ interface FamilyPeer {
 }
 
 /** Consolidate listed rows into one peer per version family. */
-function familyPeers(rows: (CalibrationRow & { residual: number })[]): FamilyPeer[] {
-  const groups = new Map<string, (CalibrationRow & { residual: number })[]>();
-  for (const r of rows) {
+function familyPeers(rows: CalibrationRow[], coef: number[], design: (f: Feature) => number[]): FamilyPeer[] {
+  const groups = new Map<string, { row: CalibrationRow; residual: number }[]>();
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i]!;
+    const residual = r.y - predictLog(coef, design, r);
     const list = groups.get(r.family);
-    if (list === undefined) groups.set(r.family, [r]);
-    else list.push(r);
+    if (list === undefined) groups.set(r.family, [{ row: r, residual }]);
+    else list.push({ row: r, residual });
   }
   const out: FamilyPeer[] = [];
   for (const [family, members] of groups) {
@@ -370,16 +473,17 @@ function familyPeers(rows: (CalibrationRow & { residual: number })[]): FamilyPee
     let weighted = 0;
     let biggest = members[0]!;
     for (const m of members) {
-      tvl += m.p.tvl_usd;
-      mcap += m.p.mcap_usd ?? 0;
-      weighted += m.residual * Math.max(m.p.mcap_usd ?? 0, 1);
-      if ((m.p.mcap_usd ?? 0) > (biggest.p.mcap_usd ?? 0)) biggest = m;
+      const mcapUsd = m.row.p.mcap_usd ?? 0;
+      tvl += m.row.p.tvl_usd;
+      mcap += mcapUsd;
+      weighted += m.residual * Math.max(mcapUsd, 1);
+      if (mcapUsd > (biggest.row.p.mcap_usd ?? 0)) biggest = m;
     }
     const residual = mcap > 0 ? weighted / mcap : members.reduce((n, m) => n + m.residual, 0) / members.length;
     out.push({
       family,
-      sector: biggest.sector,
-      category: biggest.p.category,
+      sector: biggest.row.sector,
+      category: biggest.row.p.category,
       tvl,
       mcap,
       residual,
@@ -399,7 +503,7 @@ function quantile(values: number[], p: number): number {
   return s[lo]! + (s[hi]! - s[lo]!) * (pos - lo);
 }
 
-/** The winsor and band limits, from listed peers at run time. */
+/** The winsor and band limits, from training peers at run time. */
 interface Limits {
   adj_low: number;
   adj_high: number;
@@ -461,28 +565,81 @@ function adjustmentFor(f: Feature, peers: FamilyPeer[], limits: Limits): Adjustm
   };
 }
 
-/** A scored feature: the log prediction, the applied adjustment, and the interval. */
-interface Scored {
-  log_base: number;
-  log_pred: number;
-  adjustment: Adjustment;
-  multiple: number;
-  p50: number;
-  p25: number;
-  p75: number;
+/** The cleaned training set and the counts the Data Hygiene panel discloses. */
+interface Cleaning {
+  rows: CalibrationRow[];
+  cex_removed: number;
+  tiny_tvl_removed: number;
+  outliers_removed: number;
+  outlier_slugs: string[];
+  band_low: number;
+  band_high: number;
 }
 
-function score(f: Feature, coef: number[], peers: FamilyPeer[], limits: Limits, residualStd: number): Scored {
-  const log_base = predictLog(coef, f);
+/**
+ * Clean the positive-mcap records: remove CEX tokens, then records below the training TVL floor, then
+ * the P1/P99 log(mcap/TVL) outliers (excluded, not winsorized). The band is fixed on the remaining
+ * records and disclosed; every fold then refits on the cleaned rows it is given.
+ */
+function cleanTraining(positive: CalibrationRow[]): Cleaning {
+  const cex = positive.filter((r) => r.p.category === 'CEX');
+  const afterCex = positive.filter((r) => r.p.category !== 'CEX');
+  const tiny = afterCex.filter((r) => r.p.tvl_usd < MODEL_CONSTANTS.train_tvl_floor);
+  const afterTiny = afterCex.filter((r) => r.p.tvl_usd >= MODEL_CONSTANTS.train_tvl_floor);
+  const logMults = afterTiny.map((r) => LN(Math.max(r.p.mcap_usd ?? 1, 1) / Math.max(r.p.tvl_usd, 1)));
+  const low = quantile(logMults, MODEL_CONSTANTS.outlier_low_pct);
+  const high = quantile(logMults, MODEL_CONSTANTS.outlier_high_pct);
+  const outliers = afterTiny.filter((r) => {
+    const m = LN(Math.max(r.p.mcap_usd ?? 1, 1) / Math.max(r.p.tvl_usd, 1));
+    return m < low || m > high;
+  });
+  const outSlugs = new Set(outliers.map((r) => r.p.slug));
+  return {
+    rows: afterTiny.filter((r) => !outSlugs.has(r.p.slug)),
+    cex_removed: cex.length,
+    tiny_tvl_removed: tiny.length,
+    outliers_removed: outliers.length,
+    outlier_slugs: outliers.map((r) => r.p.slug),
+    band_low: EXP(low),
+    band_high: EXP(high),
+  };
+}
+
+/** A prediction from one arm: the point estimate and the peer count behind it. */
+interface Prediction {
+  p50: number;
+  log_pred: number;
+  n: number;
+}
+
+/** The category-median baseline: median multiple of category peers, else sector, else all cleaned peers. */
+function categoryMedian(f: Feature, peers: FamilyPeer[]): { multiple: number; n: number } {
+  const cat = peers.filter((p) => p.sector === f.sector && p.category === f.p.category).map((p) => p.multiple);
+  const sec = peers.filter((p) => p.sector === f.sector).map((p) => p.multiple);
+  const allm = peers.map((p) => p.multiple).filter((m) => m > 0);
+  if (cat.length >= 3) return { multiple: median(cat), n: cat.length };
+  if (sec.length >= 3) return { multiple: median(sec), n: sec.length };
+  return { multiple: median(allm), n: allm.length };
+}
+
+/** Fit one arm on its training rows and predict a holdout. Every call is a fresh fold. */
+function predictWith(arm: number, f: Feature, train: CalibrationRow[]): Prediction {
+  if (arm === 1) {
+    const peers = familyPeers(train, [0], () => [0]);
+    const { multiple, n } = categoryMedian(f, peers);
+    const p50 = Math.max(1, f.p.tvl_usd * multiple);
+    return { p50, log_pred: LN(p50), n };
+  }
+  const design = (x: Feature): number[] => designFor(arm, x);
+  const coef = arm === 4 ? fitWeighted(train, design, null) : fitHuber(train, design);
+  const peers = familyPeers(train, coef, design);
+  const limits = limitsOf(peers);
+  const base = predictLog(coef, design, f);
   const adjustment = adjustmentFor(f, peers, limits);
-  const log_pred = log_base + adjustment.adjustment;
   const tvl = Math.max(f.p.tvl_usd, 1);
-  const multiple = clamp(EXP(log_pred) / tvl, limits.mult_low, limits.mult_high);
-  const p50 = Math.max(1, tvl * multiple);
-  const sLocal = residualStd * Math.sqrt(1 + 4 / (adjustment.n + 4));
-  const p25 = Math.max(1, clamp(EXP(log_pred - MODEL_CONSTANTS.p25_z * sLocal), tvl * limits.mult_low, tvl * limits.mult_high));
-  const p75 = Math.max(p25, clamp(EXP(log_pred + MODEL_CONSTANTS.p25_z * sLocal), tvl * limits.mult_low, tvl * limits.mult_high));
-  return { log_base, log_pred, adjustment, multiple, p50, p25, p75 };
+  const multiple = clamp(EXP(base + adjustment.adjustment) / tvl, limits.mult_low, limits.mult_high);
+  const logPred = LN(Math.max(1, tvl * multiple));
+  return { p50: EXP(logPred), log_pred: logPred, n: adjustment.n };
 }
 
 /** Average ranks, so Spearman is defined with ties. */
@@ -531,53 +688,52 @@ function median(values: number[]): number {
   return s.length % 2 === 0 ? (s[mid - 1]! + s[mid]!) / 2 : s[mid]!;
 }
 
-/** The leave-one-out validation and the residual spread the intervals use. */
-interface Validation {
+/** The strict-LOO result of one arm. */
+interface ArmRun {
+  id: number;
+  predictions: number[];
+  actuals: number[];
+  residuals: number[];
   spearman: number;
   median_ape_pct: number;
-  residual_std: number;
-  residuals: { family: string; residual: number }[];
 }
 
-function validate(rows: CalibrationRow[], s0: number): Validation {
+/** Score one arm under strict LOO on the common cleaned evaluation set. */
+function evaluateArm(arm: number, evalRows: CalibrationRow[], cleaned: CalibrationRow[], allPositive: CalibrationRow[]): ArmRun {
   const predictions: number[] = [];
-  const actual: number[] = [];
-  const residuals: { family: string; residual: number }[] = [];
-  for (const holdout of rows) {
-    // Strict leave-one-out: only the holdout record is removed from the fold. Its listed siblings stay,
-    // as they would in production, and the family peer for them is rebuilt without the holdout.
-    const train = rows.filter((r) => r.p.slug !== holdout.p.slug);
-    if (train.length < 10) {
-      predictions.push(holdout.p.mcap_usd ?? 1);
-      actual.push(holdout.p.mcap_usd ?? 1);
-      residuals.push({ family: holdout.family, residual: 0 });
-      continue;
-    }
-    const coef = fitOls(train);
-    const trainWithResidual = train.map((r) => ({ ...r, residual: r.y - predictLog(coef, r) }));
-    const peers = familyPeers(trainWithResidual);
-    const limits = limitsOf(peers);
-    const scored = score(holdout, coef, peers, limits, s0);
-    const pred = Math.max(1, scored.p50);
-    const real = holdout.p.mcap_usd ?? 1;
-    predictions.push(pred);
-    actual.push(real);
-    residuals.push({ family: holdout.family, residual: LN(real) - LN(pred) });
+  const actuals: number[] = [];
+  for (const holdout of evalRows) {
+    const pool = arm === 4 ? allPositive : cleaned;
+    const train = pool.filter((r) => r.p.slug !== holdout.p.slug);
+    const { p50 } = predictWith(arm, holdout, train);
+    predictions.push(p50);
+    actuals.push(holdout.p.mcap_usd ?? 1);
   }
-  const ape = predictions.map((p, i) => Math.abs(p - actual[i]!) / Math.max(actual[i]!, 1));
-  const variance = residuals.reduce((s, r) => s + r.residual * r.residual, 0) / Math.max(residuals.length - 1, 1);
+  const ape = predictions.map((p, i) => Math.abs(p - actuals[i]!) / Math.max(actuals[i]!, 1));
+  const residuals = predictions.map((p, i) => LN(Math.max(actuals[i]!, 1)) - LN(Math.max(p, 1)));
   return {
-    spearman: spearman(predictions, actual),
-    median_ape_pct: median(ape) * 100,
-    residual_std: Math.sqrt(variance),
+    id: arm,
+    predictions,
+    actuals,
     residuals,
+    spearman: spearman(predictions, actuals),
+    median_ape_pct: median(ape) * 100,
   };
 }
 
+/** The four arm descriptions the dashboard and the audit panel state. */
+const ARM_META: { id: number; name: string; features: string; fit: string; cleaning: string }[] = [
+  { id: 1, name: 'Category-median multiples', features: 'category / sector median mcap/TVL', fit: 'empirical median', cleaning: 'cleaned peers' },
+  { id: 2, name: 'ln(TVL) + shrinkage', features: 'ln TVL only', fit: 'Huber IRLS', cleaning: 'cleaned 115' },
+  { id: 3, name: 'ln(TVL) + ln(age) + ln(chains) + shrinkage', features: 'ln TVL, ln age, ln chains', fit: 'Huber IRLS', cleaning: 'cleaned 115' },
+  { id: 4, name: 'v2 reference (change_7d, OLS, uncleaned)', features: 'ln TVL, growth, ln age, ln chains', fit: 'OLS', cleaning: 'uncleaned 128' },
+];
+
 /** Up to three listed peers nearest in log TVL, from the same category when there are three peers, else the sector. */
-function peerComps(f: Feature, rows: CalibrationRow[], adjustment: Adjustment): PeerComp[] {
-  const sameCategory = adjustment.basis === 'category';
-  const pool = rows.filter((r) => r.family !== f.family && (sameCategory ? r.p.category === f.p.category : r.sector === f.sector));
+function peerComps(f: Feature, rows: CalibrationRow[]): PeerComp[] {
+  const categoryPool = rows.filter((r) => r.family !== f.family && r.p.category === f.p.category);
+  const sectorPool = rows.filter((r) => r.family !== f.family && r.sector === f.sector);
+  const pool = categoryPool.length >= 3 ? categoryPool : sectorPool.length >= 3 ? sectorPool : rows.filter((r) => r.family !== f.family);
   const sorted = pool
     .map((r) => ({ r, distance: Math.abs(LN(Math.max(r.p.tvl_usd, 1)) - LN(Math.max(f.p.tvl_usd, 1))) }))
     .sort((a, b) => a.distance - b.distance || (a.r.p.slug < b.r.p.slug ? -1 : 1));
@@ -598,8 +754,93 @@ function peerComps(f: Feature, rows: CalibrationRow[], adjustment: Adjustment): 
   return out;
 }
 
+/** The preferred named examples for each exclusion rule, when present in the snapshot. */
+const EXAMPLE_SLUGS: Record<string, string[]> = {
+  token_recorded_no_mcap: ['aave-v3', 'ethena-usde', 'layerzero-v2', 'binance-cex', 'arbitrum-bridge', 'connext'],
+  cex_category: ['robinhood', 'bitfinex', 'bybit', 'kucoin', 'deribit'],
+  official_bridge_or_wrapped: ['wbtc', 'arbitrum-bridge', 'base-bridge', 'coinbase-bridge', 'binance-staked-eth', 'usdt0'],
+  token_family: ['aave-v3', 'layerzero-v2', 'ethena-usde'],
+};
+
+/** Build the Exclusion Audit and the genuine pre-token candidate list. */
+function classifyExclusions(snapshot: Snapshot): { candidates: SnapshotProtocol[]; audit: ExclusionAudit } {
+  const watchlist = new Set(snapshot.watchlist);
+  const familyHasToken = new Set<string>();
+  for (const p of snapshot.protocols) {
+    if (p.tvl_usd > 0 && (p.mcap_usd !== null || p.gecko_id !== null || p.symbol !== null)) {
+      familyHasToken.add(familyKey(p.slug));
+    }
+  }
+  const groups: Record<string, SnapshotProtocol[]> = {
+    token_recorded_no_mcap: [],
+    cex_category: [],
+    official_bridge_or_wrapped: [],
+    token_family: [],
+  };
+  const candidates: SnapshotProtocol[] = [];
+  let watchlistOverrides = 0;
+  for (const p of snapshot.protocols) {
+    if (p.mcap_usd !== null) continue;
+    const whitelisted = watchlist.has(p.slug);
+    if (hasTokenRecord(p)) {
+      if (whitelisted) {
+        candidates.push(p);
+        watchlistOverrides++;
+      } else groups.token_recorded_no_mcap.push(p);
+    } else if (p.category === 'CEX') {
+      if (whitelisted) {
+        candidates.push(p);
+        watchlistOverrides++;
+      } else groups.cex_category.push(p);
+    } else if (isOfficialBridgeOrWrapped(p)) {
+      if (whitelisted) {
+        candidates.push(p);
+        watchlistOverrides++;
+      } else groups.official_bridge_or_wrapped.push(p);
+    } else if (familyHasToken.has(familyKey(p.slug))) {
+      if (whitelisted) {
+        candidates.push(p);
+        watchlistOverrides++;
+      } else groups.token_family.push(p);
+    } else {
+      candidates.push(p);
+    }
+  }
+  const meta = [
+    ['token_recorded_no_mcap', 'Token already recorded (no mcap)', 'excluded: the record already carries a token'],
+    ['cex_category', 'CEX category', 'excluded: exchange volume is not a launch signal'],
+    ['official_bridge_or_wrapped', 'Official bridges and wrapped/staked/bridged assets', 'excluded: the asset is a representation of a token that trades'],
+    ['token_family', 'Version family with a token recorded', 'excluded: a sibling in the family already has a token'],
+  ] as const;
+  const rules: ExclusionRule[] = meta.map(([key, label, action]) => {
+    const list = groups[key]!;
+    const present = new Set(list.map((p) => p.slug));
+    const preferred = (EXAMPLE_SLUGS[key] ?? []).filter((s) => present.has(s));
+    const rest = list.map((p) => p.slug).filter((s) => preferred.indexOf(s) < 0);
+    return { key, label, action, count: list.length, examples: [...preferred, ...rest].slice(0, 6) };
+  });
+  const excluded = rules.reduce((n, r) => n + r.count, 0);
+  const noMcap = snapshot.protocols.filter((p) => p.mcap_usd === null).length;
+  const listed = snapshot.protocols.length - noMcap;
+  const covered = snapshot.watchlist.filter((slug) => candidates.some((p) => p.slug === slug)).length;
+  const audit: ExclusionAudit = {
+    snapshot_protocols: snapshot.protocols.length,
+    listed_traded: listed,
+    no_mcap: noMcap,
+    rules,
+    excluded_total: excluded,
+    candidates: candidates.length,
+    watchlist_size: snapshot.watchlist.length,
+    watchlist_covered: covered,
+    watchlist_overrides: watchlistOverrides,
+    summary: `Of ${noMcap} no-market-cap records in the snapshot, we identified and excluded ${excluded} already-tokened protocols, CEXs and official bridges/wrapped assets so the radar ranks only genuine pre-token candidates.`,
+  };
+  return { candidates, audit };
+}
+
 /** Why a board is not one the gate will take, or null. */
 export function boardIssue(board: BoardRow[], snapshot: Snapshot): string | null {
+  if (board.length < 100) return `the board holds only ${board.length} rows`;
   const slugs = new Set(board.map((r) => r.slug));
   const missing = snapshot.watchlist.filter((s) => !slugs.has(s));
   if (missing.length > 0) return `the board misses ${missing.length} watchlist slug${missing.length === 1 ? '' : 's'}: ${missing.slice(0, 5).join(', ')}`;
@@ -614,6 +855,10 @@ export function boardIssue(board: BoardRow[], snapshot: Snapshot): string | null
     if (steps.length < 3 || steps.length > 12) return `${r.slug} has ${steps.length} farm steps`;
     for (const s of steps) if (s.length < 20 || s.length > 600) return `${r.slug} has a farm step of ${s.length} characters`;
     if (!Number.isSafeInteger(r.implied_value_usd) || r.implied_value_usd <= 0) return `${r.slug} has implied value ${r.implied_value_usd}`;
+    if (!Number.isSafeInteger(r.value_p25) || r.value_p25 <= 0) return `${r.slug} has P25 ${r.value_p25}`;
+    if (!Number.isSafeInteger(r.value_p75) || r.value_p75 <= 0) return `${r.slug} has P75 ${r.value_p75}`;
+    if (r.value_p25 > r.implied_value_usd || r.implied_value_usd > r.value_p75) return `${r.slug} breaks P25 <= P50 <= P75`;
+    if (r.peer_comps.length !== 3) return `${r.slug} has ${r.peer_comps.length} peer comps`;
   }
   return null;
 }
@@ -622,26 +867,64 @@ export function boardIssue(board: BoardRow[], snapshot: Snapshot): string | null
 export function buildRadar(snapshot: Snapshot): { board: BoardRow[]; radar: RadarData } {
   const asOf = snapshot.as_of;
   const all = snapshot.protocols.map((p) => featureOf(p, asOf));
-  // 144 records carry an mcap. Sixteen carry 0 or -1, which has no log; they are listed records but
-  // cannot enter a log-space fit, so they are set aside and counted in the hygiene panel. The fit and
-  // every peer statistic use the 128 positive market caps.
+  const bySlug = new Map(all.map((f) => [f.p.slug, f]));
+
   const listedRecords = snapshot.protocols.filter((p) => p.mcap_usd !== null);
   const nonpositive = listedRecords.filter((p) => (p.mcap_usd as number) <= 0);
-  const calibration: CalibrationRow[] = all
+  const allPositive: CalibrationRow[] = all
     .filter((f) => f.p.mcap_usd !== null && f.p.mcap_usd > 0)
     .map((f) => ({ ...f, y: LN(f.p.mcap_usd as number) }));
+  const cleaning = cleanTraining(allPositive);
+  const cleaned = cleaning.rows;
 
-  const coefficient = fitOls(calibration);
+  // The four-arm strict-LOO ablation, scored on the same cleaned evaluation records.
+  const runs = [1, 2, 3, 4].map((arm) => evaluateArm(arm, cleaned, cleaned, allPositive));
+  let winner = runs[0]!;
+  for (const run of runs) {
+    if (run.median_ape_pct < winner.median_ape_pct || (run.median_ape_pct === winner.median_ape_pct && run.spearman > winner.spearman)) winner = run;
+  }
 
-  // A first residual spread, used only to size the LOO interval step; the reported s is the LOO one.
-  const firstResidual = calibration.map((r) => r.y - predictLog(coefficient, r));
-  const firstS = Math.sqrt(firstResidual.reduce((s, r) => s + r * r, 0) / Math.max(firstResidual.length - 1, 1));
-  const validation = validate(calibration, firstS);
+  // Refit the winning arm once on the whole cleaned set, then score the board from it.
+  const winningDesign = (f: Feature): number[] => designFor(winner.id, f);
+  const finalCoef = winner.id === 1 ? [0] : winner.id === 4 ? fitWeighted(cleaned, winningDesign, null) : fitHuber(cleaned, winningDesign);
+  const finalPeers = winner.id === 1 ? familyPeers(cleaned, [0], () => [0]) : familyPeers(cleaned, finalCoef, winningDesign);
+  const finalLimits = limitsOf(finalPeers);
+  const q25 = quantile(winner.residuals, 25);
+  const q75 = quantile(winner.residuals, 75);
 
-  const withResidual = calibration.map((r) => ({ ...r, residual: r.y - predictLog(coefficient, r) }));
-  const peers = familyPeers(withResidual);
-  const limits = limitsOf(peers);
-  const residualStd = validation.residual_std;
+  const scoreFinal = (f: Feature): { log_pred: number; multiple: number; p50: number; p25: number; p75: number; adjustment: Adjustment } => {
+    const tvl = Math.max(f.p.tvl_usd, 1);
+    if (winner.id === 1) {
+      const { multiple, n } = categoryMedian(f, finalPeers);
+      const logPred = LN(Math.max(1, tvl * multiple));
+      const factor = Math.sqrt(1 + 4 / (n + 4));
+      const p50 = EXP(logPred);
+      return {
+        log_pred: logPred,
+        multiple,
+        p50,
+        p25: EXP(logPred + q25 * factor),
+        p75: EXP(logPred + q75 * factor),
+        adjustment: { adjustment: 0, n, basis: 'category', category_mean: 0, category_n: n, sector_mean: 0, sector_n: n },
+      };
+    }
+    const base = predictLog(finalCoef, winningDesign, f);
+    const adjustment = adjustmentFor(f, finalPeers, finalLimits);
+    const multiple = clamp(EXP(base + adjustment.adjustment) / tvl, finalLimits.mult_low, finalLimits.mult_high);
+    const logPred = LN(Math.max(1, tvl * multiple));
+    const factor = Math.sqrt(1 + 4 / (adjustment.n + 4));
+    return {
+      log_pred: logPred,
+      multiple,
+      p50: EXP(logPred),
+      p25: EXP(logPred + q25 * factor),
+      p75: EXP(logPred + q75 * factor),
+      adjustment,
+    };
+  };
+
+  const { candidates, audit } = classifyExclusions(snapshot);
+  const watchlist = new Set(snapshot.watchlist);
 
   // Version-family membership over every protocol, for the detail view's note.
   const families = new Map<string, SnapshotProtocol[]>();
@@ -652,10 +935,9 @@ export function buildRadar(snapshot: Snapshot): { board: BoardRow[]; radar: Rada
     else list.push(p);
   }
 
-  const boardProtocols = snapshot.protocols.filter((p) => p.mcap_usd === null);
-  const scoredRows = boardProtocols.map((p) => {
-    const f = all.find((x) => x.p.slug === p.slug)!;
-    const scored = score(f, coefficient, peers, limits, residualStd);
+  const scoredRows = candidates.map((p) => {
+    const f = bySlug.get(p.slug)!;
+    const scored = scoreFinal(f);
     const implied = Math.max(1, Math.round(scored.p50));
     const p25 = Math.max(1, Math.min(implied, Math.round(scored.p25)));
     const p75 = Math.max(implied, Math.round(scored.p75));
@@ -665,12 +947,10 @@ export function buildRadar(snapshot: Snapshot): { board: BoardRow[]; radar: Rada
     const siblings = (families.get(f.family) ?? []).filter((s) => s.slug !== p.slug).map((s) => s.name);
     const flags: string[] = [];
     if (f.micro) flags.push('micro_tvl');
-    if (f.spike) flags.push('spike_suspect');
-    if (f.missing_growth) flags.push('null_growth');
     if (siblings.length > 0) flags.push('family_member');
-    if (p.gecko_id !== null || p.symbol !== null) flags.push('token_recorded');
     if (f.age === null) flags.push('missing_age');
-    const tier = gasTierFor(chain);
+    if (p.change_7d === null) flags.push('null_momentum');
+    const minutes = plan.steps.reduce((n, step) => n + step.minutes, 0);
     return {
       p,
       f,
@@ -682,7 +962,7 @@ export function buildRadar(snapshot: Snapshot): { board: BoardRow[]; radar: Rada
       ev,
       siblings,
       flags,
-      tier,
+      minutes,
       efficiency: farmEfficiency(plan, p.tvl_usd, implied),
     };
   });
@@ -698,17 +978,20 @@ export function buildRadar(snapshot: Snapshot): { board: BoardRow[]; radar: Rada
     chains: s.p.chains,
     tvl_usd: s.p.tvl_usd,
     change_7d: s.p.change_7d,
+    momentum_tag: s.f.momentum,
     mcap_usd: null,
     listed_at: s.p.listed_at,
     age_days: s.f.age,
-    token_status: s.p.gecko_id === null && s.p.symbol === null ? 'pre-token' : 'token recorded, no mcap',
-    launch_candidate: isLaunchCandidate(s.p),
+    token_status: 'pre-token',
+    watchlist: watchlist.has(s.p.slug),
     implied_value_usd: s.implied,
     value_p25: s.p25,
     value_p75: s.p75,
     n_peers: s.scored.adjustment.n,
-    peer_comps: peerComps(s.f, calibration, s.scored.adjustment),
+    peer_comps: peerComps(s.f, cleaned),
     farm_steps: s.plan.steps.map((step) => step.text),
+    farm_cost_usd: s.plan.action_count * s.plan.gas_tier.gas_usd,
+    farm_minutes: s.minutes,
     ev: s.ev,
     farm_efficiency: s.efficiency,
     hygiene_flags: s.flags,
@@ -720,9 +1003,8 @@ export function buildRadar(snapshot: Snapshot): { board: BoardRow[]; radar: Rada
     onchain_actions: s.plan.action_count,
     model: {
       log_tvl: Math.round(s.f.log_tvl * 1e6) / 1e6,
-      growth_used: Math.round(s.f.growth * 1e6) / 1e6,
-      age_term: Math.round(s.f.log_age * 1e6) / 1e6,
-      chains_term: Math.round(s.f.log_chains * 1e6) / 1e6,
+      log_age: Math.round(s.f.log_age * 1e6) / 1e6,
+      log_chains: Math.round(s.f.log_chains * 1e6) / 1e6,
       category_adjustment: Math.round(s.scored.adjustment.category_mean * 1e6) / 1e6,
       sector_adjustment: Math.round(s.scored.adjustment.sector_mean * 1e6) / 1e6,
       adjustment_basis: s.scored.adjustment.basis,
@@ -731,7 +1013,7 @@ export function buildRadar(snapshot: Snapshot): { board: BoardRow[]; radar: Rada
     },
   }));
 
-  const live: LiveRow[] = calibration
+  const live: LiveRow[] = allPositive
     .map((r) => ({
       slug: r.p.slug,
       name: r.p.name,
@@ -751,36 +1033,80 @@ export function buildRadar(snapshot: Snapshot): { board: BoardRow[]; radar: Rada
 
   const hygiene: HygieneCounts = {
     nonpositive_mcap: nonpositive.length,
+    cex_removed_training: cleaning.cex_removed,
+    tiny_tvl_removed_training: cleaning.tiny_tvl_removed,
+    outliers_removed_training: cleaning.outliers_removed,
+    training_records: cleaned.length,
     micro_tvl: board.filter((r) => r.hygiene_flags.includes('micro_tvl')).length,
-    tvl_floor_applied: board.filter((r) => r.tvl_usd < MODEL_CONSTANTS.tvl_floor).length,
-    spike_suspect: board.filter((r) => r.hygiene_flags.includes('spike_suspect')).length,
-    null_growth: board.filter((r) => r.hygiene_flags.includes('null_growth')).length,
     family_members: board.filter((r) => r.hygiene_flags.includes('family_member')).length,
-    token_recorded_no_mcap: board.filter((r) => r.hygiene_flags.includes('token_recorded')).length,
     missing_age: board.filter((r) => r.hygiene_flags.includes('missing_age')).length,
+    null_momentum: board.filter((r) => r.hygiene_flags.includes('null_momentum')).length,
   };
+
+  const coefficients = winner.id === 1
+    ? { intercept: 0, log_tvl: 0, log_age: 0, log_chains: 0 }
+    : {
+        intercept: Math.round(finalCoef[0]! * 1e4) / 1e4,
+        log_tvl: Math.round(finalCoef[1]! * 1e4) / 1e4,
+        log_age: Math.round((finalCoef[2] ?? 0) * 1e4) / 1e4,
+        log_chains: Math.round((finalCoef[3] ?? 0) * 1e4) / 1e4,
+      };
 
   const metrics: ModelMetrics = {
     n_listed_records: listedRecords.length,
-    n_calibration: calibration.length,
+    n_calibration: allPositive.length,
     n_nonpositive_mcap: nonpositive.length,
+    n_training: cleaned.length,
+    n_eval: cleaned.length,
+    n_cex_removed: cleaning.cex_removed,
+    n_tiny_tvl_removed: cleaning.tiny_tvl_removed,
+    n_outliers_removed: cleaning.outliers_removed,
+    train_tvl_floor: MODEL_CONSTANTS.train_tvl_floor,
+    outlier_band_low: Math.round(cleaning.band_low * 1e4) / 1e4,
+    outlier_band_high: Math.round(cleaning.band_high * 1e4) / 1e4,
     n_board: board.length,
-    n_launch_candidates: board.filter((r) => r.launch_candidate).length,
     n_watchlist: snapshot.watchlist.length,
-    loo_spearman: Math.round(validation.spearman * 1e4) / 1e4,
-    median_ape_pct: Math.round(validation.median_ape_pct * 100) / 100,
-    residual_std: Math.round(validation.residual_std * 1e4) / 1e4,
-    mult_band_low: Math.round(limits.mult_low * 1e4) / 1e4,
-    mult_band_high: Math.round(limits.mult_high * 1e4) / 1e4,
-    coefficients: {
-      intercept: Math.round(coefficient[0]! * 1e4) / 1e4,
-      log_tvl: Math.round(coefficient[1]! * 1e4) / 1e4,
-      growth: Math.round(coefficient[2]! * 1e4) / 1e4,
-      log_age: Math.round(coefficient[3]! * 1e4) / 1e4,
-      log_chains: Math.round(coefficient[4]! * 1e4) / 1e4,
-    },
+    n_watchlist_covered: audit.watchlist_covered,
+    winning_arm: winner.id,
+    model_kind: winner.id === 1 ? 'category_median' : 'robust_loglinear',
+    loo_spearman: Math.round(winner.spearman * 1e4) / 1e4,
+    median_ape_pct: Math.round(winner.median_ape_pct * 100) / 100,
+    loo_residual_q25: Math.round(q25 * 1e4) / 1e4,
+    loo_residual_q75: Math.round(q75 * 1e4) / 1e4,
+    mult_band_low: Math.round(finalLimits.mult_low * 1e4) / 1e4,
+    mult_band_high: Math.round(finalLimits.mult_high * 1e4) / 1e4,
+    coefficients,
     sector_counts: sectorCounts,
   };
+
+  const ablation: AblationArm[] = runs.map((run) => {
+    const meta = ARM_META.find((m) => m.id === run.id)!;
+    return {
+      id: run.id,
+      name: meta.name,
+      features: meta.features,
+      fit: meta.fit,
+      cleaning: meta.cleaning,
+      n_eval: cleaned.length,
+      spearman: Math.round(run.spearman * 1e4) / 1e4,
+      median_ape_pct: Math.round(run.median_ape_pct * 100) / 100,
+    };
+  });
+
+  // The calibration scatter: a strict-LOO prediction for all 128 positive-mcap records, with the 13
+  // records the cleaning removed shown apart from the 115 training records.
+  const trainingSlugs = new Set(cleaned.map((r) => r.p.slug));
+  const calibrationPool = winner.id === 4 ? allPositive : cleaned;
+  const calibration: CalibrationPoint[] = allPositive.map((holdout) => {
+    const train = calibrationPool.filter((r) => r.p.slug !== holdout.p.slug);
+    const { p50 } = predictWith(winner.id, holdout, train);
+    return {
+      slug: holdout.p.slug,
+      actual: holdout.p.mcap_usd as number,
+      predicted: Math.max(1, p50),
+      in_training: trainingSlugs.has(holdout.p.slug),
+    };
+  });
 
   return {
     board,
@@ -795,6 +1121,9 @@ export function buildRadar(snapshot: Snapshot): { board: BoardRow[]; radar: Rada
       watchlist: snapshot.watchlist,
       rows: board,
       live,
+      audit,
+      ablation,
+      calibration,
     },
   };
 }

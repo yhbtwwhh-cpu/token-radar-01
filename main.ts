@@ -51,7 +51,7 @@ if (issue !== null) {
 }
 
 mkdirSync(out, { recursive: true });
-writeFileSync(join(out, 'board.json'), `${JSON.stringify({ rows: board })}\n`);
+writeFileSync(join(out, 'board.json'), `${JSON.stringify({ rows: board, exclusions: radar.audit, ablation: radar.ablation })}\n`);
 writeFileSync(join(out, 'data.js'), dataScript(radar));
 
 /** Copy one directory's regular files into `to`, skipping names that start with a dot. */
@@ -89,9 +89,15 @@ writeFileSync(join(out, 'dossier.json'), buildDossier(out, { text_max_bytes: TEX
 
 const m = radar.metrics;
 const h = radar.hygiene;
+const a = radar.audit;
+const arms = radar.ablation.map((arm) => `#${arm.id} rho=${arm.spearman.toFixed(4)} MedAE=${arm.median_ape_pct.toFixed(2)}%`).join(' | ');
+const rules = a.rules.map((r) => `${r.key}=${r.count}`).join(' ');
 process.stdout.write(
-  `token radar: LOO Spearman rho=${m.loo_spearman.toFixed(4)} median error=${m.median_ape_pct.toFixed(2)}% residual std=${m.residual_std.toFixed(4)} on ${m.n_calibration} positive market caps (${m.n_listed_records} listed records)\n` +
-    `token radar: hygiene nonpositive_mcap=${h.nonpositive_mcap} micro_tvl=${h.micro_tvl} spike_suspect=${h.spike_suspect} null_growth=${h.null_growth} family_members=${h.family_members} token_recorded_no_mcap=${h.token_recorded_no_mcap} missing_age=${h.missing_age}\n` +
+  `token radar: winner arm ${m.winning_arm} (${m.model_kind}) LOO Spearman rho=${m.loo_spearman.toFixed(4)} median error=${m.median_ape_pct.toFixed(2)}% on ${m.n_eval} cleaned records\n` +
+    `token radar: ablation ${arms}\n` +
+    `token radar: cleaning nonpositive_mcap=${h.nonpositive_mcap} cex_removed=${h.cex_removed_training} tiny_tvl_removed=${h.tiny_tvl_removed_training} outliers_removed=${h.outliers_removed_training} training=${h.training_records} (band ${m.outlier_band_low}–${m.outlier_band_high}x)\n` +
+    `token radar: hygiene micro_tvl=${h.micro_tvl} family_members=${h.family_members} missing_age=${h.missing_age} null_momentum=${h.null_momentum}\n` +
+    `token radar: exclusions total=${a.excluded_total} of ${a.no_mcap} no-mcap records (${rules}) candidates=${a.candidates} watchlist=${a.watchlist_covered}/${a.watchlist_size} overrides=${a.watchlist_overrides}\n` +
     `token radar: ${snapshot.protocols.length} protocols, ${snapshot.watchlist.length} on the watchlist, ${board.length} ranked board rows (${radar.live.length} live-token records set aside)\n` +
     `token radar: wrote ${join(out, 'board.json')}, ${join(out, 'data.js')}, ${join(out, 'dashboard')} (3 files), ${join(out, 'screenshots')} (${shots.length} images) and ${join(out, 'dossier.json')}\n`,
 );
