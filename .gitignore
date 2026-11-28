@@ -1,0 +1,9 @@
+input/
+build.log
+.chrome-profile/
+BRIEF-V2.md
+RULES.txt
+opencode.json
+SELF_REVIEW.md
+node_modules/
+out/

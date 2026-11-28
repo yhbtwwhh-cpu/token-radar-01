@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Token Radar — pre-token protocols ranked by implied value</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<a class="skip" href="#watchlist">Skip to the watchlist</a>
+<div class="glow" aria-hidden="true"></div>
+<header class="top">
+  <div class="brand"><span class="ping" aria-hidden="true"></span><span class="wordmark">TOKEN RADAR</span><span class="ver">radar-2 calibrated</span></div>
+  <div class="meta"><span>Snapshot 2026-11-14</span><span>614 board rows</span><span>144 listed records</span><span>40 watchlist</span></div>
+</header>
+<main class="shell">
+  <section class="hero">
+    <div class="hero-copy">
+      <p class="kicker">Pre-token launch radar · token-radar-01</p>
+      <h1>What a protocol's token might be worth, before it exists.</h1>
+      <p class="lede">A log-linear model fitted on the protocols whose market cap the snapshot records, shrunk by sector and category. The watchlist is the floor: all 40 of its protocols are on the board; the rest are the early radar.</p>
+    </div>
+    <div class="metrics" aria-label="Validation">
+      <div class="metric"><span>Calibrated on</span><b>128</b><small>positive-mcap listed protocols</small></div>
+      <div class="metric"><span>LOO Spearman ρ</span><b>0.3776</b><small>leave-one-out, refit per fold</small></div>
+      <div class="metric"><span>Median LOO error</span><b>85.80%</b><small>absolute percentage error</small></div>
+      <div class="metric"><span>Interval spread</span><b>P25–P75</b><small>±0.674·s_local in log space</small></div>
+    </div>
+  </section>
+  <div class="strip" role="note">Calibrated on 128 positive-mcap listed protocols (144 records; 16 zero or negative) · LOO Spearman ρ = 0.3776 · median error 85.80% · intervals P25–P75</div>
+
+  <section class="panel" id="watchlist">
+    <div class="panel-head">
+      <div><h2>Watchlist radar</h2><p>Every protocol the floor kept, ranked by implied value. Watchlist rank is the launch-relevant order among these 40; global rank is the place on the full board, which also carries exchanges and records whose token already trades.</p></div>
+      <span class="pill">40 / 40 covered</span>
+    </div>
+    <div class="table-wrap">
+      <table class="board">
+        <thead><tr><th scope="col">Watchlist</th><th scope="col">Protocol</th><th scope="col">TVL</th><th scope="col">7d</th><th scope="col">Age</th><th scope="col">Implied P50</th><th scope="col">P25–P75</th><th scope="col">EV @ $1k</th><th scope="col">Token</th></tr></thead>
+        <tbody id="watch-rows">
+<tr><td class="r"><span>#1</span><span>global #26</span></td><td><a href="#detail=steakhouse-financial">Steakhouse Financial<small>Risk Curators · Base, Ethereum</small></a></td><td>$2.75B</td><td class="d">-2.19%</td><td>1.5y</td><td>$78.9M</td><td>$17.3M–$360.4M</td><td class="d">-$0.97</td><td><span class="t k">no token</span></td></tr>
+<tr><td class="r"><span>#2</span><span>global #29</span></td><td><a href="#detail=veda">Veda<small>Onchain Capital Allocator · Ink, Ethereum</small></a></td><td>$1.56B</td><td class="d">-8.29%</td><td>1.7y</td><td>$75.5M</td><td>$16.5M–$344.8M</td><td class="u">+$0.01</td><td><span class="t k">no token</span></td></tr>
+<tr><td class="r"><span>#3</span><span>global #56</span></td><td><a href="#detail=gauntlet">Gauntlet<small>Risk Curators · Base, Binance</small></a></td><td>$1.58B</td><td class="u">+5.64%</td><td>1.5y</td><td>$44.9M</td><td>$9.8M–$205.2M</td><td class="d">-$0.98</td><td><span class="t k">no token</span></td></tr>
+<tr><td class="r"><span>#4</span><span>global #63</span></td><td><a href="#detail=nonce-capital">Nonce Capital<small>Risk Curators · Ethereum, Optimism</small></a></td><td>$513.8M</td><td class="d">-9.74%</td><td>45d</td><td>$37.5M</td><td>$8.2M–$171.4M</td><td class="d">-$68.35</td><td><span class="t k">no token</span></td></tr>
+<tr><td class="r"><span>#5</span><span>global #68</span></td><td><a href="#detail=lightning-network">Lightning Network<small>Payments · Bitcoin</small></a></td><td>$217.9M</td><td class="d">-10.14%</td><td>unknown</td><td>$34.2M</td><td>$7.4M–$157.9M</td><td class="u">+$5.04</td><td><span class="t k">no token</span></td></tr>
+<tr><td class="r"><span>#6</span><span>global #73</span></td><td><a href="#detail=hive-protocol">Hive Protocol<small>Chain · BSquared</small></a></td><td>$198.8M</td><td class="d">-10.18%</td><td>2.5y</td><td>$31.9M</td><td>$6.9M–$147.6M</td><td class="u">+$5.23</td><td><span class="t k">no token</span></td></tr>
+<tr><td class="r"><span>#7</span><span>global #83</span></td><td><a href="#detail=bittensor-dtao">Bittensor dTAO<small>Dexs · Bittensor</small></a></td><td>$376.0M</td><td class="d">-6.56%</td><td>56d</td><td>$27.7M</td><td>$5.4M–$141.2M</td><td class="u">+$0.08</td><td><span class="t k">no token</span></td></tr>
+<tr><td class="r"><span>#8</span><span>global #88</span></td><td><a href="#detail=plume-vaults">Plume Vaults<small>RWA · Ethereum, Plume Mainnet</small></a></td><td>$211.5M</td><td class="d">-3.08%</td><td>2.1y</td><td>$26.6M</td><td>$5.1M–$139.3M</td><td class="d">-$65.71</td><td><span class="t k">no token</span></td></tr>
+<tr><td class="r"><span>#9</span><span>global #89</span></td><td><a href="#detail=k3-capital">K3 Capital<small>Risk Curators · Monad, Ethereum</small></a></td><td>$207.7M</td><td class="d">-8.90%</td><td>1.5y</td><td>$26.2M</td><td>$5.7M–$119.8M</td><td class="u">+$3.91</td><td><span class="t k">no token</span></td></tr>
+<tr><td class="r"><span>#10</span><span>global #95</span></td><td><a href="#detail=usdd">USDD<small>CDP · Tron, Ethereum</small></a></td><td>$1.06B</td><td class="d">-2.81%</td><td>1.7y</td><td>$25.7M</td><td>$4.2M–$158.0M</td><td class="d">-$1.58</td><td><span class="t k">no token</span></td></tr>
+<tr><td class="r"><span>#11</span><span>global #96</span></td><td><a href="#detail=opentrade">OpenTrade<small>RWA · Avalanche, Ethereum</small></a></td><td>$241.5M</td><td class="d">-1.64%</td><td>1.9y</td><td>$25.6M</td><td>$4.9M–$134.2M</td><td class="u">+$4.41</td><td><span class="t k">no token</span></td></tr>
+<tr><td class="r"><span>#12</span><span>global #98</span></td><td><a href="#detail=symbiotic">Symbiotic<small>Collateral Markets · Ethereum</small></a></td><td>$253.9M</td><td class="d">-12.03%</td><td>2.4y</td><td>$25.5M</td><td>$5.4M–$119.8M</td><td class="d">-$78.98</td><td><span class="t k">no token</span></td></tr>
+<tr><td class="r"><span>#13</span><span>global #103</span></td><td><a href="#detail=rockawayx">RockawayX<small>Risk Curators · Ethereum, Solana</small></a></td><td>$292.5M</td><td class="d">-2.55%</td><td>233d</td><td>$24.9M</td><td>$5.5M–$113.7M</td><td class="d">-$67.75</td><td><span class="t k">no token</span></td></tr>
+<tr><td class="r"><span>#14</span><span>global #104</span></td><td><a href="#detail=clearstar">Clearstar<small>Risk Curators · Flare, Base</small></a></td><td>$161.8M</td><td class="d">-10.09%</td><td>1.5y</td><td>$24.6M</td><td>$5.4M–$112.3M</td><td class="u">+$5.20</td><td><span class="t k">no token</span></td></tr>
+<tr><td class="r"><span>#15</span><span>global #105</span></td><td><a href="#detail=onre">OnRe<small>RWA · Solana</small></a></td><td>$308.9M</td><td class="u">+0.11%</td><td>1.3y</td><td>$24.4M</td><td>$4.7M–$128.0M</td><td class="u">+$3.77</td><td><span class="t k">no token</span></td></tr>
+<tr><td class="r"><span>#16</span><span>global #110</span></td><td><a href="#detail=hyperithm">Hyperithm<small>Risk Curators · Monad, Ethereum</small></a></td><td>$221.6M</td><td class="d">-4.38%</td><td>1.5y</td><td>$23.1M</td><td>$5.0M–$105.3M</td><td class="u">+$2.80</td><td><span class="t k">no token</span></td></tr>
+<tr><td class="r"><span>#17</span><span>global #116</span></td><td><a href="#detail=upshift">Upshift<small>Onchain Capital Allocator · Ethereum, Stellar</small></a></td><td>$499.1M</td><td class="u">+8.31%</td><td>1.9y</td><td>$22.5M</td><td>$4.9M–$102.8M</td><td class="d">-$69.75</td><td><span class="t k">no token</span></td></tr>
+<tr><td class="r"><span>#18</span><span>global #122</span></td><td><a href="#detail=saturn">Saturn<small>Stablecoin Wrapper · Ethereum, Monad</small></a></td><td>$154.3M</td><td class="d">-0.75%</td><td>219d</td><td>$21.7M</td><td>$4.1M–$113.5M</td><td class="d">-$64.98</td><td><span class="t k">no token</span></td></tr>
+<tr><td class="r"><span>#19</span><span>global #126</span></td><td><a href="#detail=r25">R25<small>RWA · Pharos, Sui</small></a></td><td>$198.2M</td><td class="u">+0.30%</td><td>199d</td><td>$20.7M</td><td>$4.0M–$108.5M</td><td class="u">+$2.83</td><td><span class="t k">no token</span></td></tr>
+<tr><td class="r"><span>#20</span><span>global #133</span></td><td><a href="#detail=lagoon">Lagoon<small>Onchain Capital Allocator · Ethereum, Arbitrum</small></a></td><td>$151.3M</td><td class="d">-3.30%</td><td>1.9y</td><td>$19.7M</td><td>$4.3M–$90.0M</td><td class="d">-$65.48</td><td><span class="t k">no token</span></td></tr>
+<tr><td class="r"><span>#21</span><span>global #134</span></td><td><a href="#detail=axis">Axis<small>Basis Trading · Ethereum</small></a></td><td>$70.1M</td><td class="u">+2.33%</td><td>86d</td><td>$19.6M</td><td>$3.6M–$106.3M</td><td class="d">-$58.04</td><td><span class="t k">no token</span></td></tr>
+<tr><td class="r"><span>#22</span><span>global #136</span></td><td><a href="#detail=ember">Ember<small>RWA · Ethereum, Sui</small></a></td><td>$90.0M</td><td class="d">-5.96%</td><td>1.2y</td><td>$19.5M</td><td>$3.7M–$101.9M</td><td class="d">-$61.19</td><td><span class="t k">no token</span></td></tr>
+<tr><td class="r"><span>#23</span><span>global #141</span></td><td><a href="#detail=tori-finance">Tori Finance<small>Basis Trading · Ethereum</small></a></td><td>$77.4M</td><td class="u">+4.64%</td><td>143d</td><td>$18.8M</td><td>$3.5M–$102.2M</td><td class="d">-$59.83</td><td><span class="t k">no token</span></td></tr>
+<tr><td class="r"><span>#24</span><span>global #151</span></td><td><a href="#detail=doppler-finance">Doppler Finance<small>CeDeFi · Ripple, Ethereum</small></a></td><td>$93.3M</td><td class="d">-14.49%</td><td>1.7y</td><td>$17.9M</td><td>$3.8M–$84.1M</td><td class="u">+$6.78</td><td><span class="t k">no token</span></td></tr>
+<tr><td class="r"><span>#25</span><span>global #153</span></td><td><a href="#detail=mezo-earn">Mezo Earn<small>Governance Incentives · Mezo</small></a></td><td>$53.6M</td><td class="d">-12.22%</td><td>186d</td><td>$17.6M</td><td>$3.8M–$81.4M</td><td class="u">+$13.61</td><td><span class="t k">no token</span></td></tr>
+<tr><td class="r"><span>#26</span><span>global #158</span></td><td><a href="#detail=noble">Noble<small>Chain · Noble</small></a></td><td>$83.0M</td><td class="d">-5.23%</td><td>unknown</td><td>$17.2M</td><td>$3.7M–$79.5M</td><td class="u">+$7.55</td><td><span class="t k">no token</span></td></tr>
+<tr><td class="r"><span>#27</span><span>global #160</span></td><td><a href="#detail=b14g">b14g<small>Restaking · Bitcoin, CORE</small></a></td><td>$173.9M</td><td class="d">-28.53%</td><td>1.9y</td><td>$17.1M</td><td>$3.5M–$84.4M</td><td class="u">+$2.13</td><td><span class="t k">no token</span></td></tr>
+<tr><td class="r"><span>#28</span><span>global #186</span></td><td><a href="#detail=valos">Valos<small>RWA · Monad</small></a></td><td>$106.3M</td><td class="u">+0.15%</td><td>113d</td><td>$14.1M</td><td>$2.7M–$73.9M</td><td class="u">+$4.24</td><td><span class="t k">no token</span></td></tr>
+<tr><td class="r"><span>#29</span><span>global #194</span></td><td><a href="#detail=lofty">Lofty<small>RWA · Algorand</small></a></td><td>$101.1M</td><td class="u">+0.03%</td><td>4.3y</td><td>$13.7M</td><td>$2.6M–$71.8M</td><td class="u">+$4.37</td><td><span class="t k">no token</span></td></tr>
+<tr><td class="r"><span>#30</span><span>global #207</span></td><td><a href="#detail=tulipa-capital">Tulipa Capital<small>Risk Curators · Ethereum, Base</small></a></td><td>$52.4M</td><td class="d">-9.35%</td><td>1.5y</td><td>$12.9M</td><td>$2.8M–$59.0M</td><td class="d">-$59.67</td><td><span class="t k">no token</span></td></tr>
+<tr><td class="r"><span>#31</span><span>global #210</span></td><td><a href="#detail=firelight">Firelight<small>Insurance · Flare</small></a></td><td>$51.3M</td><td class="d">-14.41%</td><td>340d</td><td>$12.6M</td><td>$2.8M–$57.6M</td><td class="u">+$9.91</td><td><span class="t k">no token</span></td></tr>
+<tr><td class="r"><span>#32</span><span>global #242</span></td><td><a href="#detail=keyrock">Keyrock<small>Risk Curators · Arc, Ethereum</small></a></td><td>$83.1M</td><td class="d">-0.60%</td><td>73d</td><td>$10.3M</td><td>$2.3M–$47.0M</td><td class="u">+$3.80</td><td><span class="t k">no token</span></td></tr>
+<tr><td class="r"><span>#33</span><span>global #273</span></td><td><a href="#detail=galaxy-curation">Galaxy Curation<small>Risk Curators · Arc, Ethereum</small></a></td><td>$130.0M</td><td class="u">+11.23%</td><td>177d</td><td>$8.6M</td><td>$1.9M–$39.2M</td><td class="u">+$0.90</td><td><span class="t k">no token</span></td></tr>
+<tr><td class="r"><span>#34</span><span>global #277</span></td><td><a href="#detail=armitage-by-wintermute">Armitage by Wintermute<small>Risk Curators · Ethereum</small></a></td><td>$103.5M</td><td class="u">+5.77%</td><td>178d</td><td>$8.4M</td><td>$1.8M–$38.5M</td><td class="d">-$67.93</td><td><span class="t k">no token</span></td></tr>
+<tr><td class="r"><span>#35</span><span>global #280</span></td><td><a href="#detail=tydro">Tydro<small>Lending · Ink</small></a></td><td>$111.3M</td><td class="d">-4.89%</td><td>1.1y</td><td>$8.4M</td><td>$1.7M–$41.2M</td><td class="u">+$0.96</td><td><span class="t k">no token</span></td></tr>
+<tr><td class="r"><span>#36</span><span>global #303</span></td><td><a href="#detail=curvance">Curvance<small>Lending · Monad</small></a></td><td>$136.3M</td><td class="u">+0.68%</td><td>352d</td><td>$7.5M</td><td>$1.5M–$37.0M</td><td class="d">-$0.04</td><td><span class="t k">no token</span></td></tr>
+<tr><td class="r"><span>#37</span><span>global #308</span></td><td><a href="#detail=yuzu-money">Yuzu Money<small>Yield · Plasma, Monad</small></a></td><td>$57.3M</td><td class="d">-9.05%</td><td>1.0y</td><td>$7.1M</td><td>$1.4M–$37.4M</td><td class="u">+$3.83</td><td><span class="t k">no token</span></td></tr>
+<tr><td class="r"><span>#38</span><span>global #315</span></td><td><a href="#detail=gami-labs">Gami Labs<small>Risk Curators · Stellar, Ethereum</small></a></td><td>$63.1M</td><td class="u">+9.03%</td><td>169d</td><td>$7.0M</td><td>$1.5M–$31.9M</td><td class="u">+$3.14</td><td><span class="t k">no token</span></td></tr>
+<tr><td class="r"><span>#39</span><span>global #334</span></td><td><a href="#detail=infinifi">infiniFi<small>Yield · Ethereum, Monad</small></a></td><td>$70.7M</td><td class="d">-3.28%</td><td>1.5y</td><td>$6.4M</td><td>$1.2M–$33.4M</td><td class="d">-$67.49</td><td><span class="t k">no token</span></td></tr>
+<tr><td class="r"><span>#40</span><span>global #405</span></td><td><a href="#detail=reti-pooling">Reti Pooling<small>Staking Pool · Algorand</small></a></td><td>$65.3M</td><td class="d">-10.69%</td><td>1.8y</td><td>$4.7M</td><td>$952K–$23.0M</td><td class="u">+$0.79</td><td><span class="t k">no token</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="panel board-panel" id="board">
+    <div class="panel-head">
+      <div><h2>Full board</h2><p>All 614 protocols whose record carries no market cap, ranked by implied value. The default launch-candidate filter mirrors the snapshot's watchlist rule: no token record, not an exchange, bridge, liquid-staking or restaking product, no wrapped/staked/staking name, no versioned pool. Clear it to see every row. Sort by value, TVL or $1,000 farm efficiency; filter by sector, chain or watchlist.</p></div>
+      <span class="pill" id="board-count">198 launch candidates · 614 total</span>
+    </div>
+    <div class="controls">
+      <label class="field"><span>Search</span><input id="q" type="search" placeholder="name, slug, category, chain" autocomplete="off"></label>
+      <label class="field"><span>Sector</span><select id="sector"><option value="all">All sectors</option></select></label>
+      <label class="field"><span>Chain</span><select id="chain"><option value="all">All chains</option></select></label>
+      <label class="field"><span>Sort</span><select id="sort"><option value="value">Implied value</option><option value="tvl">TVL</option><option value="ev">EV @ $1k (net)</option><option value="growth">7d change</option></select></label>
+      <label class="check"><input id="watch" type="checkbox"> <span>Watchlist only</span></label>
+      <label class="check"><input id="pretoken" type="checkbox" checked> <span>Launch candidates only</span></label>
+      <button class="clear" id="clear" type="button">Clear</button>
+    </div>
+    <div class="table-wrap">
+      <table class="board">
+        <thead><tr><th scope="col">Rank</th><th scope="col">Protocol</th><th scope="col">TVL</th><th scope="col">7d</th><th scope="col">Age</th><th scope="col">Implied P50</th><th scope="col">P25–P75</th><th scope="col">EV @ $1k</th><th scope="col">Flags</th></tr></thead>
+        <tbody id="board-rows"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="panel method" id="method">
+    <div class="panel-head"><div><h2>Method, honestly</h2><p>The value follows only from the snapshot's own figures. Category enters once, as a shrunk residual, never as a hand-tuned list of names.</p></div><span class="pill">radar-2 calibrated</span></div>
+    <div class="method-grid">
+      <div>
+        <h3>The fit</h3>
+        <div class="formula">ln(mcap) = 6.6059 + 0.5176·ln(max(TVL, 10000)) + -3.8158·growth + -0.0032·ln(max(age, 1)) + 0.0996·ln(chains)</div>
+        <p>OLS by normal equations over 128 positive market caps. <b>growth</b> is change_7d divided by 100 and clamped to [−0.5, +1.0]; the unit is per cent, not a fraction — median −8.25, quartiles −11.54 to −2.51. A missing change_7d, a value beyond the clamp, or a missing listed_at contributes 0 and is flagged.</p>
+        <h3>Shrinkage, one place</h3>
+        <p>The mean log residual is taken per sector and per category within sector. A category adjustment is used only through n/(n+4); below three peers the sector adjustment is used through n_sector/(n_sector+4); if both are ~0 nothing is applied. Version families are consolidated (TVLs summed), so a v2 cannot double-count v1. The adjustment is winsorized to the [P2.5, P97.5] log-multiple range, and every implied multiple is clamped to the observed [P1, P99] band (0.0008–60.444), computed at run time.</p>
+        <h3>Validation</h3>
+        <p>Each fold refits the whole pipeline with one version family held out. LOO Spearman ρ = <b>0.3776</b>, median absolute error = <b>85.80%</b>, residual log std s = <b>2.1485</b>. P50 = exp(prediction); P25/P75 = exp(prediction ∓ 0.674·s_local), s_local = s·√(1 + 4/(n_peers+4)).</p>
+      </div>
+      <div>
+        <h3>Data hygiene</h3>
+        <ul class="hygiene">
+<li><b>16</b> listed records with mcap 0 or −1 <span>no logarithm; set aside from the fit</span></li>
+<li><b>0</b> board rows under $10k TVL <span>the max(TVL, 10000) floor still applies</span></li>
+<li><b>4</b> board rows beyond the growth clamp <span>growth set to 0 in prediction and in every LOO fold; flagged spike_suspect</span></li>
+<li><b>4</b> board rows with a null change_7d <span>growth 0; flagged null_growth</span></li>
+<li><b>43</b> board rows in a version family <span>listed siblings consolidated (TVLs summed) for peer stats; rows never dropped</span></li>
+<li><b>272</b> board rows with a token record but no mcap <span>flagged token_recorded; shown apart from truly pre-token rows</span></li>
+<li><b>75</b> board rows with no listed_at <span>age term 0; flagged missing_age</span></li>
+        </ul>
+        <p class="note">The board file carries all 614 no-mcap records. The page's default filter keeps 198 launch candidates that pass the snapshot's watchlist-style test; exchanges, bridges, liquid-staking/restaking products, wrapped/staked names and versioned pools stay one click away, never deleted.</p>
+        <h3>Farm economics</h3>
+        <p>Each detail view assumes an airdrop A = 5% of implied FDV, pro-rata to TVL share: expected = A · P50 · C/(TVL + C). Gas is on-chain actions times the primary chain's tier: Ethereum L1 $12.00, L2 $0.40, BSC/Avalanche/other EVM L1 $0.15, Solana $0.03, unknown $0.40. Every plan has one assumption step saying it is a strategy template.</p>
+      </div>
+    </div>
+  </section>
+</main>
+<div class="detail" id="detail" hidden></div>
+<script src="../data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
