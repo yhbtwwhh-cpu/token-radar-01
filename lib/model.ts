@@ -45,6 +45,7 @@ import {
   farmEfficiency,
   gasTierFor,
   planFor,
+  recommendedChainFor,
   sectorOf,
   SECTORS,
   type EvTier,
@@ -113,6 +114,10 @@ export interface BoardRow {
   family: string;
   family_note: string | null;
   primary_chain: string;
+  recommended_chain: string;
+  first_chain: string;
+  route_chain_count: number;
+  route_savings_usd: number;
   gas_tier: string;
   gas_per_action: number;
   onchain_actions: number;
@@ -957,8 +962,11 @@ export function buildRadar(snapshot: Snapshot): { board: BoardRow[]; radar: Rada
     const implied = Math.max(1, Math.round(scored.p50));
     const p25 = Math.max(1, Math.min(implied, Math.round(scored.p25)));
     const p75 = Math.max(implied, Math.round(scored.p75));
-    const chain = p.chains[0] ?? 'an unnamed chain';
-    const plan = planFor(p.name, chain, p.chains, f.sector);
+    const route = recommendedChainFor(p.chains);
+    const firstChain = p.chains[0] ?? route.chain;
+    const firstTier = gasTierFor(firstChain);
+    const plan = planFor(p.name, route.chain, p.chains, f.sector);
+    const routeSavings = Math.round(plan.action_count * (firstTier.gas_usd - plan.gas_tier.gas_usd) * 100) / 100;
     const ev = evMatrix(plan, p.tvl_usd, implied);
     const siblings = (families.get(f.family) ?? []).filter((s) => s.slug !== p.slug).map((s) => s.name);
     const flags: string[] = [];
@@ -975,6 +983,9 @@ export function buildRadar(snapshot: Snapshot): { board: BoardRow[]; radar: Rada
       p25,
       p75,
       plan,
+      route,
+      firstChain,
+      routeSavings,
       ev,
       siblings,
       flags,
@@ -1014,6 +1025,10 @@ export function buildRadar(snapshot: Snapshot): { board: BoardRow[]; radar: Rada
     family: s.f.family,
     family_note: s.siblings.length > 0 ? `Version family ${s.f.family}: ${s.siblings.length} other record${s.siblings.length === 1 ? '' : 's'} share this family key and are consolidated for peer stats. Siblings: ${s.siblings.slice(0, 6).join(', ')}${s.siblings.length > 6 ? ', …' : ''}.` : null,
     primary_chain: s.plan.primary_chain,
+    recommended_chain: s.route.chain,
+    first_chain: s.firstChain,
+    route_chain_count: Math.max(1, s.p.chains.length),
+    route_savings_usd: s.routeSavings,
     gas_tier: s.plan.gas_tier.label,
     gas_per_action: s.plan.gas_tier.gas_usd,
     onchain_actions: s.plan.action_count,

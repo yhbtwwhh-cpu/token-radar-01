@@ -1,10 +1,12 @@
-// Farm planning: concrete action sequences keyed by macro-sector and by the primary chain's gas tier.
+// Farm planning: concrete action sequences keyed by macro-sector and by the routed chain's gas tier.
 //
 // The snapshot records no points programme, quest or official task. Every plan is therefore a strategy
 // template, and exactly one step says so in plain words. Costs are planning assumptions, not quotes:
 // Ethereum L1 $12.00 per on-chain action; Arbitrum/Optimism/Base/Polygon $0.40; BSC/Avalanche/other EVM
-// L1 $0.15; Solana $0.03; a chain outside the table is planned at the $0.40 mid tier. The primary chain is
-// chains[0]. Every step string names the action, its gas in USD, its minutes and any capital it needs.
+// L1 $0.15; Solana $0.03; a chain outside the table is planned at the $0.40 mid tier. A plan routes
+// through the cheapest tier among the chains the protocol lists, keeping the protocol's own order on a
+// tie (recommendedChainFor). Every step string names the action, its gas in USD, its minutes and any
+// capital it needs.
 
 /** The six macro-sectors the model uses. Category enters the model only through these. */
 export const SECTORS = [
@@ -119,6 +121,19 @@ export function gasTierFor(chain: string): GasTier {
   return { key: 'mid', label: 'mid-tier (chain not in the gas table)', gas_usd: GAS.mid };
 }
 
+/**
+ * The chain a plan routes through: the lowest gas tier among the chains the protocol lists, and the
+ * protocol's own order when tiers tie. An empty list has no route of its own, so it keeps the mid tier.
+ */
+export function recommendedChainFor(chains: string[]): { chain: string; tier: GasTier } {
+  let best: { chain: string; tier: GasTier } | null = null;
+  for (const chain of chains) {
+    const tier = gasTierFor(chain);
+    if (best === null || tier.gas_usd < best.tier.gas_usd) best = { chain, tier };
+  }
+  return best ?? { chain: 'an unnamed chain', tier: gasTierFor('an unnamed chain') };
+}
+
 /** One action before its cost and time are written out. */
 interface DraftStep {
   action: string;
@@ -218,7 +233,7 @@ function stepText(d: DraftStep, gas: number): FarmStep {
   return { text, gas_actions: d.gas_actions, gas_usd: gasUsd, minutes: d.minutes };
 }
 
-/** A protocol's plan: its sector's action sequence, its gas tier, and one explicit assumption step. */
+/** A protocol's plan on its routed chain: the sector's action sequence, that chain's tier and one explicit assumption step. */
 export function planFor(name: string, chain: string, chains: string[], sector: Sector): FarmPlan {
   const tier = gasTierFor(chain);
   const second = chains.find((c) => c !== chain) ?? null;

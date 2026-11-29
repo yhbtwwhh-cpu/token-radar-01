@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, lstatSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { buildDossier } from '../vendor/makefun-board.ts';
+import { gasTierFor, recommendedChainFor } from '../lib/farm.ts';
 import { familyKey, hasTokenRecord, isOfficialBridgeOrWrapped } from '../lib/model.ts';
 
 const ROOT = new URL('..', import.meta.url).pathname;
@@ -75,8 +76,18 @@ for (const r of rows) {
       const familyHasToken = SNAP.protocols.some((q) => familyKey(q.slug) === family && (q.mcap_usd !== null || hasTokenRecord(q)));
       check(!familyHasToken, `board row's family has no token ${r.slug}`);
     }
+    const route = recommendedChainFor(p.chains);
+    check(r.recommended_chain === route.chain, `recommended chain is cheapest ${r.slug}`, `${r.recommended_chain} vs ${route.chain}`);
+    check(r.first_chain === (p.chains[0] ?? route.chain), `first chain is chains[0] ${r.slug}`);
+    check(r.route_chain_count === Math.max(1, p.chains.length), `route chain count ${r.slug}`);
+    check(r.primary_chain === r.recommended_chain, `primary chain is the routed chain ${r.slug}`);
+    check(r.gas_per_action === gasTierFor(r.recommended_chain).gas_usd, `gas per action is the routed tier ${r.slug}`);
+    check(Math.abs(r.farm_cost_usd - r.onchain_actions * r.gas_per_action) < 1e-9, `farm cost uses the routed tier ${r.slug}`);
+    const expectedSavings = Math.round(r.onchain_actions * (gasTierFor(r.first_chain).gas_usd - r.gas_per_action) * 100) / 100;
+    check(Math.abs(r.route_savings_usd - expectedSavings) < 1e-9, `route savings is first chain minus routed ${r.slug}`);
   }
 }
+check(rows.some((r) => r.recommended_chain !== r.first_chain), 'at least one row routes to a cheaper chain');
 for (const slug of watch) check(seen.has(slug), `watchlist covered ${slug}`);
 check(rows.filter((r) => r.watchlist === true).length === SNAP.watchlist.length, 'watchlist rows are starred', String(rows.filter((r) => r.watchlist === true).length));
 

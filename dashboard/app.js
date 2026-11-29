@@ -51,7 +51,7 @@ return '<span class="flag' + (hot ? ' hot' : '') + '">' + esc(f) + '</span>';
 }).join('');
 }
 function rowHtml(r) {
-return '<tr><td class="num rank"><span class="gr">#' + r.rank + '</span>' + (r.watchlist ? '<span class="wr">watchlist</span>' : '') + '</td><td><a class="pname" href="#detail=' + encodeURIComponent(r.slug) + '"><b>' + esc(r.name) + ' ' + star(r) + '</b><span class="sub">' + esc(r.category || 'Uncategorised') + ' · ' + esc(r.sector) + ' · ' + esc((r.chains || []).slice(0, 2).join(', ') || 'unnamed chain') + '</span></a></td><td class="num">' + usd(r.tvl_usd) + '</td><td>' + moment(r) + '</td><td class="num">' + age(r.age_days) + '</td><td class="num strong">' + usd(r.implied_value_usd) + '</td><td class="num sub">' + usd(r.value_p25) + '–' + usd(r.value_p75) + '</td><td class="num farmsmall">≈' + usd(r.farm_cost_usd) + '<span class="sub">' + r.farm_minutes + ' min</span></td><td><div class="flags">' + flagsHtml(r) + '</div></td></tr>';
+return '<tr><td class="num rank"><span class="gr">#' + r.rank + '</span>' + (r.watchlist ? '<span class="wr">watchlist</span>' : '') + '</td><td><a class="pname" href="#detail=' + encodeURIComponent(r.slug) + '"><b>' + esc(r.name) + ' ' + star(r) + '</b><span class="sub">' + esc(r.category || 'Uncategorised') + ' · ' + esc(r.sector) + ' · ' + esc((r.chains || []).slice(0, 2).join(', ') || 'unnamed chain') + '</span></a></td><td class="num">' + usd(r.tvl_usd) + '</td><td>' + moment(r) + '</td><td class="num">' + age(r.age_days) + '</td><td class="num strong">' + usd(r.implied_value_usd) + '</td><td class="num sub">' + usd(r.value_p25) + '–' + usd(r.value_p75) + '</td><td class="num farmsmall">≈' + usd(r.farm_cost_usd) + '<span class="sub">' + r.farm_minutes + ' min · via ' + esc(r.recommended_chain) + '</span></td><td><div class="flags">' + flagsHtml(r) + '</div></td></tr>';
 }
 function fillSelect(sel, values, label) {
 var html = '<option value="all">' + label + '</option>';
@@ -150,6 +150,11 @@ return '<li><span class="n">' + (i + 1) + '</span><span>' + esc(s) + ' <em class
 }).join('');
 var flags = (r.hygiene_flags || []).map(function (f) { return '<span class="flag hot">' + esc(f) + '</span>'; }).join('') || '<span class="flag">clean</span>';
 var family = r.family_note ? '<p class="note">' + esc(r.family_note) + '</p>' : '';
+var routeCount = r.route_chain_count || 1;
+var routeChains = routeCount + (routeCount === 1 ? ' chain' : ' chains');
+var routeLine = r.recommended_chain === r.first_chain
+? 'Primary chain ' + esc(r.recommended_chain) + ' (cheapest of ' + routeChains + ').'
+: 'Routed to ' + esc(r.recommended_chain) + ' (cheapest of ' + routeChains + '; saves ~' + usd(r.route_savings_usd) + ' vs ' + esc(r.first_chain) + ').';
 var model = r.model;
 var n = (DATA.category_counts && DATA.category_counts[r.category || '']) || 0;
 var tvlR = tvlRank[r.slug] || r.rank;
@@ -174,8 +179,8 @@ stat('Implied multiple', model.implied_multiple.toFixed(3) + '×') + stat('Predi
 '</div><div class="interval"><div class="interval-track"><div class="interval-band" style="left:' + left + '%;width:' + (right - left) + '%"></div><div class="interval-mid" style="left:' + mid + '%"></div></div><div class="interval-labels"><span>P25 ' + usd(r.value_p25) + '</span><span>P50 ' + usd(r.implied_value_usd) + '</span><span>P75 ' + usd(r.value_p75) + '</span></div></div>' +
 '<div class="formula small">' + esc(formulaText()) + '</div><p class="note">Real fitted coefficients (arm ' + DATA.metrics.winning_arm + '). This row: ln TVL = ' + model.log_tvl.toFixed(3) + ', ln age = ' + model.log_age.toFixed(3) + ', ln chains = ' + model.log_chains.toFixed(3) + ', category residual ' + model.category_adjustment.toFixed(3) + ', sector residual ' + model.sector_adjustment.toFixed(3) + ' (basis: ' + esc(model.adjustment_basis) + '). Age and chains are shown as context even when the winning arm did not select them.</p></section>' +
 '<section class="detail-section"><h3>Peer comps · 3 listed protocols</h3><table class="peers"><thead><tr><th>Listed peer</th><th>TVL</th><th>Mcap</th><th>Multiple</th></tr></thead><tbody>' + peers + '</tbody></table><p class="note">Nearest listed peers by |ln TVL distance|, same category when it has three peers, otherwise the same sector. Version families are counted once.</p></section>' +
-'<section class="detail-section"><h3>Farm plan · template vs assumption</h3><ol class="steps">' + steps + '</ol><p class="note">Snapshot facts: TVL, age, chains, category and 7d change. Planning assumptions: gas tier, minutes, capital, and the 5% airdrop share. Primary chain ' + esc(r.primary_chain) + ' · ' + esc(r.gas_tier) + ' · ' + usd(r.gas_per_action) + ' per on-chain action · ' + r.onchain_actions + ' actions · ' + r.farm_minutes + ' min total. Compare P50 with P50/TVL: the highest valuation is not the best airdrop efficiency per unit of TVL.</p></section>' +
-'<section class="detail-section"><h3>EV matrix</h3><table class="ev"><thead><tr><th>Capital</th><th>Expected</th><th>Gas</th><th>Gas drag</th><th>Net</th><th>Break-even FDV</th></tr></thead><tbody>' + ev + '</tbody></table><div class="calc"><label>Airdrop %<input id="calc-a" type="number" min="0" max="100" step="0.5" value="5"></label><label>Capital $<input id="calc-c" type="number" min="1" step="100" value="1000"></label></div><div class="calc-out" id="calc-out"></div><p class="note">Expected = airdrop% · P50 · C/(TVL + C). Gas = on-chain actions × tier gas. Break-even FDV solves expected = gas. A planning assumption, not a promise.</p></section>' +
+'<section class="detail-section"><h3>Farm plan · template vs assumption</h3><p class="route"><b>Route:</b> ' + routeLine + '</p><ol class="steps">' + steps + '</ol><p class="note">Snapshot facts: TVL, age, chains, category and 7d change. Planning assumptions: gas tier, minutes, capital, and the 5% airdrop share. ' + esc(r.recommended_chain) + ' · ' + esc(r.gas_tier) + ' · ' + usd(r.gas_per_action) + ' per on-chain action · ' + r.onchain_actions + ' actions · ' + r.farm_minutes + ' min total.</p></section>' +
+'<section class="detail-section"><h3>EV matrix</h3><table class="ev"><thead><tr><th>Capital</th><th>Expected</th><th>Gas</th><th>Gas drag</th><th>Net</th><th>Break-even FDV</th></tr></thead><tbody>' + ev + '</tbody></table><div class="calc"><label>Airdrop %<input id="calc-a" type="number" min="0" max="100" step="0.5" value="5"></label><label>Capital $<input id="calc-c" type="number" min="1" step="100" value="1000"></label></div><div class="calc-out" id="calc-out"></div><p class="note">Expected = airdrop% · P50 · C/(TVL + C). Gas = on-chain actions × the recommended-chain tier gas. Break-even FDV solves expected = gas. A planning assumption, not a promise.</p></section>' +
 rankCards +
 '<section class="detail-section wide"><h3>Data hygiene</h3><div class="flaglist">' + flags + '</div>' + family + '<p class="note">' + esc(DATA.model_version) + '. Strict-LOO Spearman ' + DATA.metrics.loo_spearman.toFixed(4) + ', median LOO error ' + DATA.metrics.median_ape_pct.toFixed(2) + '%; P25/P75 are empirical LOO residual quantiles. Implied value is an estimate, not a price.</p></section>' +
 '</div></div>';
@@ -191,7 +196,9 @@ var gas = r.onchain_actions * r.gas_per_action;
 var net = expected - gas;
 var drag = gas / c;
 var be = a > 0 ? (gas * (r.tvl_usd + c)) / (a * c) : Infinity;
-out.innerHTML = '<span>Share <b>' + (share * 100).toFixed(3) + '%</b></span><span>Expected <b>' + usd(expected) + '</b></span><span>Gas <b>' + usd(gas) + '</b></span><span>Net <b>' + usdSigned(net) + '</b></span><span>Drag <b>' + (drag * 100).toFixed(2) + '%</b></span><span>Break-even FDV <b>' + (isFinite(be) ? usd(be) : 'n/a') + '</b></span>';
+var sharePct = share * 100;
+var shareText = sharePct > 0 && sharePct < 0.001 ? '<0.001%' : sharePct.toFixed(3) + '%';
+out.innerHTML = '<span>Share <b>' + shareText + '</b></span><span>Expected <b>' + usd(expected) + '</b></span><span>Gas <b>' + usd(gas) + '</b></span><span>Net <b>' + usdSigned(net) + '</b></span><span>Drag <b>' + (drag * 100).toFixed(2) + '%</b></span><span>Break-even FDV <b>' + (isFinite(be) ? usd(be) : 'n/a') + '</b></span>';
 }
 function openDetail(slug) {
 var r = bySlug[slug];

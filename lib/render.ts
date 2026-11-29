@@ -68,7 +68,7 @@ function band(r: BoardRow, scale: { min: number; max: number }): string {
 }
 
 function candidateRow(r: BoardRow, scale: { min: number; max: number }): string {
-  return `<tr><td class="r">#${r.rank}</td><td><a class="pname" href="#detail=${encodeURIComponent(r.slug)}"><b>${esc(r.name)} ${star(r)}</b><span class="sub">${esc(r.category ?? 'Uncategorised')} · ${esc(r.sector)} · ${esc(r.chains.slice(0, 2).join(', ') || 'unnamed chain')}</span></a></td><td>${usd(r.tvl_usd)}</td><td>${momentum(r)}</td><td class="bandcell">${band(r, scale)}</td><td class="farmsmall">≈${usd(r.farm_cost_usd)}<span class="sub">${r.farm_minutes} min</span></td></tr>`;
+  return `<tr><td class="r">#${r.rank}</td><td><a class="pname" href="#detail=${encodeURIComponent(r.slug)}"><b>${esc(r.name)} ${star(r)}</b><span class="sub">${esc(r.category ?? 'Uncategorised')} · ${esc(r.sector)} · ${esc(r.chains.slice(0, 2).join(', ') || 'unnamed chain')}</span></a></td><td>${usd(r.tvl_usd)}</td><td>${momentum(r)}</td><td class="bandcell">${band(r, scale)}</td><td class="farmsmall">≈${usd(r.farm_cost_usd)}<span class="sub">${r.farm_minutes} min · via ${esc(r.recommended_chain)}</span></td></tr>`;
 }
 
 function hygieneLine(n: number, label: string, action: string): string {
@@ -156,7 +156,7 @@ ${hygieneLine(h.null_momentum, 'board rows with a null change_7d', 'momentum tag
       <h3>Board cut</h3>
       <p>Per-rule counts and examples are in the audit panel; the same block is top-level <code>exclusions</code> metadata in board.json.</p>
       <h3>Farm economics</h3>
-      <p>Each detail view assumes A = 5% of implied FDV, pro-rata to TVL share: expected = A·P50·C/(TVL+C). Gas = on-chain actions × primary-chain tier: Ethereum $12.00, L2 $0.40, other EVM L1 $0.15, Solana $0.03, unknown $0.40. Each plan has one explicit assumption step: the snapshot records no official campaign.</p>
+      <p>Each detail view assumes A = 5% of implied FDV, pro-rata to TVL share: expected = A·P50·C/(TVL+C). Gas = on-chain actions × the cheapest listed chain's tier: Ethereum $12.00, L2 $0.40, other EVM L1 $0.15, Solana $0.03, unknown $0.40. Each plan has one explicit assumption step: the snapshot records no official campaign.</p>
     </div>
   </div>
 </section>`;
