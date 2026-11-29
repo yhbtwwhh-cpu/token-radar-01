@@ -235,7 +235,6 @@ export interface RadarData {
   hygiene: HygieneCounts;
   sectors: readonly string[];
   watchlist: string[];
-  category_counts: Record<string, number>;
   rows: BoardRow[];
   live: LiveRow[];
   audit: ExclusionAudit;
@@ -891,12 +890,6 @@ export function buildRadar(snapshot: Snapshot): { board: BoardRow[]; radar: Rada
     .map((f) => ({ ...f, y: LN(f.p.mcap_usd as number) }));
   const cleaning = cleanTraining(allPositive);
   const cleaned = cleaning.rows;
-  // Per-category counts of the cleaned training records: the same peers the shrinkage reads.
-  const categoryCounts: Record<string, number> = {};
-  for (const r of cleaned) {
-    const key = r.p.category ?? '';
-    categoryCounts[key] = (categoryCounts[key] ?? 0) + 1;
-  }
 
   // The four-arm strict-LOO ablation, scored on the same cleaned evaluation records.
   const runs = [1, 2, 3, 4].map((arm) => evaluateArm(arm, cleaned, cleaned, allPositive));
@@ -1140,7 +1133,6 @@ export function buildRadar(snapshot: Snapshot): { board: BoardRow[]; radar: Rada
       hygiene,
       sectors: SECTORS,
       watchlist: snapshot.watchlist,
-      category_counts: categoryCounts,
       rows: board,
       live,
       audit,
