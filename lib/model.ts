@@ -240,6 +240,8 @@ export interface RadarData {
   audit: ExclusionAudit;
   ablation: AblationArm[];
   calibration: CalibrationPoint[];
+  /** Cleaned training records per category: the peer sample the shrinkage reads. */
+  category_counts: Record<string, number>;
 }
 
 /** The model's version label. */
@@ -1045,6 +1047,12 @@ export function buildRadar(snapshot: Snapshot): { board: BoardRow[]; radar: Rada
   for (const s of SECTORS) sectorCounts[s] = 0;
   for (const r of board) sectorCounts[r.sector] = (sectorCounts[r.sector] ?? 0) + 1;
 
+  const categoryCounts: Record<string, number> = {};
+  for (const r of cleaned) {
+    const key = r.p.category ?? '';
+    categoryCounts[key] = (categoryCounts[key] ?? 0) + 1;
+  }
+
   const hygiene: HygieneCounts = {
     nonpositive_mcap: nonpositive.length,
     cex_removed_training: cleaning.cex_removed,
@@ -1138,6 +1146,7 @@ export function buildRadar(snapshot: Snapshot): { board: BoardRow[]; radar: Rada
       audit,
       ablation,
       calibration,
+      category_counts: categoryCounts,
     },
   };
 }
