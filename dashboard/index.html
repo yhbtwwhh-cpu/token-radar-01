@@ -22,7 +22,7 @@
 </div>
 <div class=metrics aria-label=Validation>
 <div class=metric><span>Training records</span><b>115</b><small>128 positive mcap, cleaned</small></div>
-<div class=metric><span>LOO Spearman ρ</span><b>0.4565</b><small>strict leave-one-out, refit per fold</small></div>
+<div class=metric><span>LOO Spearman rho</span><b>0.4565</b><small>strict leave-one-out, refit per fold</small></div>
 <div class=metric><span>Median LOO error</span><b>82.29%</b><small>absolute percentage error</small></div>
 <div class=metric><span>Intervals</span><b>empirical</b><small>LOO residual P25–P75</small></div>
 </div>
@@ -38,7 +38,7 @@
 <span class="fstep win"><b>238</b> genuine pre-token candidates</span>
 <span class="fstep watch">Watchlist 40/40</span>
 </div>
-<div class=strip role=note>Calibrated on 115 cleaned listed protocols · sublinear β = 0.54 on TVL · strict LOO Spearman ρ = 0.4565 · median LOO error 82.29% · empirical P25–P75 intervals</div>
+<div class=strip role=note>Sublinear β = 0.54 (TVL ×10 → value ×3.5) · LOO ablation beats multi-feature &amp; category-median (82.3% vs 91.8% error)</div>
 <section class=panel id=candidate>
 <div class=panel-head>
 <div><h2>Candidate board · top 16 of 238</h2><p>Every row is a genuine pre-token candidate after the exclusion audit. <span class=star>★</span> marks the 40-protocol watchlist. Bands are P25–P50–P75 from empirical LOO residuals; the 7d tag is momentum only.</p></div>
@@ -135,7 +135,7 @@
 </div>
 <div class=audit-card>
 <h3>Ablation</h3>
-<table class=ablation><thead><tr><th>Arm<th>Features · fit · cleaning<th>LOO ρ<th>LOO MedAE<tbody><tr><td><b>1</b> Category-median multiples<td class=sub>category / sector median mcap/TVL<br>empirical median · cleaned peers<td class=num>0.4497<td class=num>91.81%<tr class=win><td><b>2</b> ln(TVL) + shrinkage<td class=sub>ln TVL only<br>Huber IRLS · cleaned 115<td class=num>0.4565<td class=num>82.29%<tr><td><b>3</b> ln(TVL) + ln(age) + ln(chains) + shrinkage<td class=sub>ln TVL, ln age, ln chains<br>Huber IRLS · cleaned 115<td class=num>0.4252<td class=num>83.06%<tr><td><b>4</b> v2 reference (change_7d, OLS, uncleaned)<td class=sub>ln TVL, growth, ln age, ln chains<br>OLS · uncleaned 128<td class=num>0.3923<td class=num>84.63%</table>
+<table class=ablation><thead><tr><th>Arm<th>Features · fit · cleaning<th>LOO rho<th>LOO MedAE<tbody><tr><td><b>1</b> Category-median multiples<td class=sub>category / sector median mcap/TVL<br>empirical median · cleaned peers<td class=num>0.4497<td class=num>91.81%<tr class=win><td><b>2</b> ln(TVL) + shrinkage<td class=sub>ln TVL only<br>Huber IRLS · cleaned 115<td class=num>0.4565<td class=num>82.29%<tr><td><b>3</b> ln(TVL) + ln(age) + ln(chains) + shrinkage<td class=sub>ln TVL, ln age, ln chains<br>Huber IRLS · cleaned 115<td class=num>0.4252<td class=num>83.06%<tr><td><b>4</b> v2 reference (change_7d, OLS, uncleaned)<td class=sub>ln TVL, growth, ln age, ln chains<br>OLS · uncleaned 128<td class=num>0.3923<td class=num>84.63%</table>
 <p class=note>The lowest MedAE wins; Spearman is the tiebreak. Arm ④ is the v2 reference on the same evaluation records.</p>
 </div>
 </div>

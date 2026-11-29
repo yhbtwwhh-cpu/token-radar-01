@@ -93,7 +93,7 @@ function funnel(audit: ExclusionAudit): string {
 
 function ablationTable(ablation: AblationArm[], winner: number): string {
   const rows = ablation.map((a) => `<tr${a.id === winner ? ' class="win"' : ''}><td><b>${a.id}</b> ${esc(a.name)}</td><td class="sub">${esc(a.features)}<br>${esc(a.fit)} · ${esc(a.cleaning)}</td><td class="num">${a.spearman.toFixed(4)}</td><td class="num">${a.median_ape_pct.toFixed(2)}%</td></tr>`).join('');
-  return `<table class="ablation"><thead><tr><th>Arm</th><th>Features · fit · cleaning</th><th>LOO ρ</th><th>LOO MedAE</th></tr></thead><tbody>${rows}</tbody></table>`;
+  return `<table class="ablation"><thead><tr><th>Arm</th><th>Features · fit · cleaning</th><th>LOO rho</th><th>LOO MedAE</th></tr></thead><tbody>${rows}</tbody></table>`;
 }
 
 /**
@@ -186,7 +186,9 @@ export function renderIndex(radar: RadarData): string {
   const topRows = top.map((r) => candidateRow(r, scale)).join('\n');
   const watch = radar.rows.filter((r) => r.watchlist);
   const beta = m.coefficients.log_tvl;
-  const strip = `Calibrated on ${m.n_training} cleaned listed protocols · sublinear β = ${beta.toFixed(2)} on TVL · strict LOO Spearman ρ = ${m.loo_spearman.toFixed(4)} · median LOO error ${m.median_ape_pct.toFixed(2)}% · empirical P25–P75 intervals`;
+  const catMedian = radar.ablation.find((arm) => arm.id === 1);
+  const catErr = (catMedian ? catMedian.median_ape_pct : m.median_ape_pct).toFixed(1);
+  const strip = `Sublinear β = ${beta.toFixed(2)} (TVL ×10 → value ×${(10 ** beta).toFixed(1)}) · LOO ablation beats multi-feature & category-median (${m.median_ape_pct.toFixed(1)}% vs ${catErr}% error)`;
 
   return compact(`<!doctype html>
 <html lang="en">
@@ -212,7 +214,7 @@ export function renderIndex(radar: RadarData): string {
     </div>
     <div class="metrics" aria-label="Validation">
       <div class="metric"><span>Training records</span><b>${m.n_training}</b><small>${m.n_calibration} positive mcap, cleaned</small></div>
-      <div class="metric"><span>LOO Spearman ρ</span><b>${m.loo_spearman.toFixed(4)}</b><small>strict leave-one-out, refit per fold</small></div>
+      <div class="metric"><span>LOO Spearman rho</span><b>${m.loo_spearman.toFixed(4)}</b><small>strict leave-one-out, refit per fold</small></div>
       <div class="metric"><span>Median LOO error</span><b>${m.median_ape_pct.toFixed(2)}%</b><small>absolute percentage error</small></div>
       <div class="metric"><span>Intervals</span><b>empirical</b><small>LOO residual P25–P75</small></div>
     </div>
