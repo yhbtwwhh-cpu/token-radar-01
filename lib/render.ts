@@ -67,8 +67,17 @@ function band(r: BoardRow, scale: { min: number; max: number }): string {
   return `<div class="band"><span style="left:${left.toFixed(2)}%;width:${width.toFixed(2)}%"></span><i style="left:${(left + (width * midAt) / 100).toFixed(2)}%"></i></div><small class="bandnums">${usd(r.value_p25)} · <b>${usd(r.implied_value_usd)}</b> · ${usd(r.value_p75)}</small>`;
 }
 
+/** Two chain names plus a +N count, always keeping the routed chain visible. */
+function chainSummary(r: BoardRow): string {
+  const list = r.chains;
+  if (list.length <= 2) return list.join(', ') || 'unnamed chain';
+  const primary = r.primary_chain;
+  const shown = list.slice(0, 2).indexOf(primary) < 0 ? [list[0]!, primary] : list.slice(0, 2);
+  return `${shown.join(', ')} +${list.length - 2}`;
+}
+
 function candidateRow(r: BoardRow, scale: { min: number; max: number }): string {
-  return `<tr><td class="r">#${r.rank}</td><td><a class="pname" href="#detail=${encodeURIComponent(r.slug)}"><b>${esc(r.name)} ${star(r)}</b><span class="sub">${esc(r.category ?? 'Uncategorised')} · ${esc(r.sector)} · ${esc(r.chains.slice(0, 2).join(', ') || 'unnamed chain')}</span></a></td><td>${usd(r.tvl_usd)}</td><td>${momentum(r)}</td><td class="bandcell">${band(r, scale)}</td><td class="farmsmall">≈${usd(r.farm_cost_usd)}<span class="sub">${r.farm_minutes} min · via ${esc(r.recommended_chain)}</span></td></tr>`;
+  return `<tr><td class="r">#${r.rank}</td><td><a class="pname" href="#detail=${encodeURIComponent(r.slug)}"><b>${esc(r.name)} ${star(r)}</b><span class="sub">${esc(r.category ?? 'Uncategorised')} · ${esc(r.sector)} · ${esc(chainSummary(r))}</span></a></td><td>${usd(r.tvl_usd)}</td><td>${momentum(r)}</td><td class="bandcell">${band(r, scale)}</td><td class="farmsmall">≈${usd(r.farm_cost_usd)}<span class="sub">${r.farm_minutes} min · via ${esc(r.recommended_chain)}</span></td></tr>`;
 }
 
 function hygieneLine(n: number, label: string, action: string): string {

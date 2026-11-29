@@ -50,8 +50,15 @@ var hot = f === 'missing_age' || f === 'null_momentum' || f === 'family_member';
 return '<span class="flag' + (hot ? ' hot' : '') + '">' + esc(f) + '</span>';
 }).join('');
 }
+function chainSummary(r) {
+var list = r.chains || [];
+if (list.length <= 2) return list.join(', ') || 'unnamed chain';
+var primary = r.primary_chain;
+var shown = list.slice(0, 2).indexOf(primary) < 0 ? [list[0], primary] : list.slice(0, 2);
+return shown.join(', ') + ' +' + (list.length - 2);
+}
 function rowHtml(r) {
-return '<tr><td class="num rank"><span class="gr">#' + r.rank + '</span>' + (r.watchlist ? '<span class="wr">watchlist</span>' : '') + '</td><td><a class="pname" href="#detail=' + encodeURIComponent(r.slug) + '"><b>' + esc(r.name) + ' ' + star(r) + '</b><span class="sub">' + esc(r.category || 'Uncategorised') + ' · ' + esc(r.sector) + ' · ' + esc((r.chains || []).slice(0, 2).join(', ') || 'unnamed chain') + '</span></a></td><td class="num">' + usd(r.tvl_usd) + '</td><td>' + moment(r) + '</td><td class="num">' + age(r.age_days) + '</td><td class="num strong">' + usd(r.implied_value_usd) + '</td><td class="num sub">' + usd(r.value_p25) + '–' + usd(r.value_p75) + '</td><td class="num farmsmall">≈' + usd(r.farm_cost_usd) + '<span class="sub">' + r.farm_minutes + ' min · via ' + esc(r.recommended_chain) + '</span></td><td><div class="flags">' + flagsHtml(r) + '</div></td></tr>';
+return '<tr><td class="num rank"><span class="gr">#' + r.rank + '</span>' + (r.watchlist ? '<span class="wr">watchlist</span>' : '') + '</td><td><a class="pname" href="#detail=' + encodeURIComponent(r.slug) + '"><b>' + esc(r.name) + ' ' + star(r) + '</b><span class="sub">' + esc(r.category || 'Uncategorised') + ' · ' + esc(r.sector) + ' · ' + esc(chainSummary(r)) + '</span></a></td><td class="num">' + usd(r.tvl_usd) + '</td><td>' + moment(r) + '</td><td class="num">' + age(r.age_days) + '</td><td class="num strong">' + usd(r.implied_value_usd) + '</td><td class="num sub">' + usd(r.value_p25) + '–' + usd(r.value_p75) + '</td><td class="num farmsmall">≈' + usd(r.farm_cost_usd) + '<span class="sub">' + r.farm_minutes + ' min · via ' + esc(r.recommended_chain) + '</span></td><td><div class="flags">' + flagsHtml(r) + '</div></td></tr>';
 }
 function fillSelect(sel, values, label) {
 var html = '<option value="all">' + label + '</option>';
@@ -152,9 +159,7 @@ var flags = (r.hygiene_flags || []).map(function (f) { return '<span class="flag
 var family = r.family_note ? '<p class="note">' + esc(r.family_note) + '</p>' : '';
 var routeCount = r.route_chain_count || 1;
 var routeChains = routeCount + (routeCount === 1 ? ' chain' : ' chains');
-var routeLine = r.recommended_chain === r.first_chain
-? 'Primary chain ' + esc(r.recommended_chain) + ' (cheapest of ' + routeChains + ').'
-: 'Routed to ' + esc(r.recommended_chain) + ' (cheapest of ' + routeChains + '; saves ~' + usd(r.route_savings_usd) + ' vs ' + esc(r.first_chain) + ').';
+var routeLine = esc(r.recommended_chain) + ' (cheapest of ' + routeChains + (r.recommended_chain === r.first_chain ? '' : '; saves ~' + usd(r.route_savings_usd) + ' vs ' + esc(r.first_chain)) + ').';
 var model = r.model;
 var n = (DATA.category_counts && DATA.category_counts[r.category || '']) || 0;
 var tvlR = tvlRank[r.slug] || r.rank;

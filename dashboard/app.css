@@ -73,6 +73,13 @@ body.sector-view #board{margin-top:0}
 .pill{font-family:var(--mono);font-size:11px;color:var(--mint);border:1px solid rgba(60,230,176,0.3);background:rgba(60,230,176,0.06);border-radius:999px;padding:3px 10px;white-space:nowrap}
 .table-wrap{overflow-x:auto}
 table.board{width:100%;border-collapse:collapse;font-size:12px}
+table.cand{table-layout:fixed}
+table.cand th:nth-child(1){width:74px}
+table.cand th:nth-child(2){width:470.421875px}
+table.cand th:nth-child(3){width:105.5px}
+table.cand th:nth-child(4){width:163.671875px}
+table.cand th:nth-child(5){width:292.3125px}
+table.cand th:nth-child(6){width:228.09375px}
 th,td{padding:5px 9px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}
 thead th{color:var(--muted);font-size:10px;font-weight:500;text-transform:uppercase;letter-spacing:0.1em;white-space:nowrap;background:rgba(7,11,15,0.45);position:sticky;top:0;z-index:2}
 tbody tr{border-bottom:1px solid var(--line);transition:background 120ms ease}
